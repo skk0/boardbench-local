@@ -51,3 +51,5 @@ python scripts/signed_release.py v0.5.1
 桌面版按 GitHub Release 记录的文件名、大小和 SHA-256 校验 ZIP。安装助手在应用退出后替换程序，复用原有数据目录和端口，新窗口载入后再清理备份。安装日志位于数据目录的 `update-install.log`。如果安装期间断电或新版超时，安装位置旁的 `.BoardBench-update-*` 目录可能保留旧程序供恢复。源码和浏览器模式继续通过原有方式更新。
 
 发布桌面新版时同步修改 `boardbench/version.py`，使用与版本相符的稳定标签，上传对应架构 ZIP 后再公开该 Release。Mac 使用带顶层 BoardBench.app 的 ditto ZIP，Windows ZIP 根目录放 BoardBench.exe。
+
+面向客户交付定制固件时，从对应的私有固件仓库构建，交付前核对 ZIP 内容，仅包含目标板型的烧录镜像和必要的刷写说明。

@@ -11,3 +11,9 @@ test-results/
 .ruff_cache/
 docs/local/
 !desktop-assets/BoardBench.spec
+
+# Board firmware is maintained in separate private repositories.
+/firmware/
+*.ino
+*.patch
+*.rgb565
