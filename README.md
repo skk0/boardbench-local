@@ -4,7 +4,7 @@
 
 ![自动体检：左边是每个部件的结论和证据，右边是板子的实时输出](docs/test-screen.png)
 
-图中通过本地 TCP 测试夹具收发数据。界面按开源风格库 [UI-Prompt](https://github.com/TonnyWong1052/UI-Prompt) 的黑白极简风（visual/monochrome）制作，只用少量红色做标记，左下角可切换明暗。使用系统字体，图标和设备示意图随软件离线提供。
+图中通过本地 TCP 测试夹具收发数据。界面按开源风格库 [UI-Prompt](https://github.com/TonnyWong1052/UI-Prompt) 的黑白极简风（visual/monochrome）制作，颜色只用来表示状态：连上板子、通过是绿色，需要留意是橙色，出错是红色；日志按收、发、警告、出错分色。左下角可切换明暗。使用系统字体，图标和设备示意图随软件离线提供。
 
 ## 启动
 

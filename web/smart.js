@@ -94,13 +94,17 @@ function renderSmart(data) {
   if ($("smartHelp").textContent !== message) $("smartHelp").textContent = message;
   const summary = $("smartSummary");
   summary.hidden = false;
-  const counts = ["verified", "fault", "observe", "unknown"].map((s) =>
-    smartLabels[s] + " " + groups[s].length);
-  if (groups.absent.length) counts.push(smartLabels.absent + " " + groups.absent.length);
-  const summaryKey = counts.join("|");
+  const shown = ["verified", "fault", "observe", "unknown"];
+  if (groups.absent.length) shown.push("absent");
+  const summaryKey = shown.map((s) => s + groups[s].length).join("|");
   if (summary.dataset.key !== summaryKey) {
     summary.dataset.key = summaryKey;
-    summary.replaceChildren(...counts.map((s) => el("span", s)));
+    summary.replaceChildren(...shown.map((s) => {
+      const item = el("span", smartLabels[s] + " ");
+      item.dataset.status = s;
+      item.append(el("b", String(groups[s].length)));
+      return item;
+    }));
   }
   const observed = groups.observe.filter((r) => r.log_id);
   fillSmartList($("smartMain"), [...groups.fault, ...observed, ...groups.verified, ...groups.absent], data.run);

@@ -44,16 +44,23 @@
   --log-bg: #0a0a0a;
   --log-ink: #e5e5e5;
   --log-dim: #737373;
-  --ok: #0a0a0a;
-  --ok-bg: #f0f0f0;
-  --warn: #b45309;
-  --warn-bg: #fef3c7;
+  --ok: #15803d;
+  --ok-bg: #dcfce7;
+  --ok-dot: #22c55e;
+  --warn: #c2410c;
+  --warn-bg: #ffedd5;
   --fail: #dc2626;
   --fail-bg: #fee2e2;
+  --chip-ok: #15803d;
+  --chip-ok-ink: #ffffff;
+  --chip-warn: #c2410c;
+  --chip-warn-ink: #ffffff;
+  --chip-fail: #dc2626;
+  --chip-fail-ink: #ffffff;
   --red: #dc2626;
-  --rx: #a3a3a3;
-  --tx: #fafafa;
-  --note: #d4d4d4;
+  --rx: #5eead4;
+  --tx: #fbbf24;
+  --note: #f9a8d4;
   --grid: rgb(0 0 0 / 0.04);
   --control: 36px;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
@@ -95,12 +102,19 @@
   --chip-low: #262626;
   --chip-low-ink: #d4d4d4;
   --log-bg: #000000;
-  --ok: #fafafa;
-  --ok-bg: #262626;
-  --warn: #f59e0b;
-  --warn-bg: rgb(245 158 11 / 0.14);
-  --fail: #ef4444;
-  --fail-bg: rgb(239 68 68 / 0.14);
+  --ok: #4ade80;
+  --ok-bg: rgb(34 197 94 / 0.14);
+  --ok-dot: #22c55e;
+  --warn: #fb923c;
+  --warn-bg: rgb(251 146 60 / 0.14);
+  --fail: #f87171;
+  --fail-bg: rgb(239 68 68 / 0.15);
+  --chip-ok: #22c55e;
+  --chip-ok-ink: #052e16;
+  --chip-warn: #fb923c;
+  --chip-warn-ink: #431407;
+  --chip-fail: #f87171;
+  --chip-fail-ink: #450a0a;
   --red: #ef4444;
   --grid: rgb(255 255 255 / 0.05);
 }
@@ -130,12 +144,12 @@
   --chip-mid-ink: #0a0a0a;
   --chip-low: #262626;
   --chip-low-ink: #d4d4d4;
-  --ok: #fafafa;
-  --ok-bg: #262626;
-  --warn: #f59e0b;
-  --warn-bg: rgb(245 158 11 / 0.14);
+  --ok: #4ade80;
+  --ok-bg: rgb(74 222 128 / 0.12);
+  --warn: #fb923c;
+  --warn-bg: rgb(251 146 60 / 0.14);
   --fail: #f87171;
-  --fail-bg: rgb(248 113 113 / 0.14);
+  --fail-bg: rgb(248 113 113 / 0.15);
   --red: #ef4444;
   color: var(--ink);
 }
@@ -1923,13 +1937,22 @@ textarea,
   color: var(--sub);
 }
 .instrument.connected {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--inverse);
+  border-color: var(--ok-dot);
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 .connected .lamp {
-  background: var(--inverse);
-  box-shadow: 0 0 0 3px rgb(127 127 127 / 0.35);
+  background: var(--ok-dot);
+  box-shadow: 0 0 0 0 rgb(34 197 94 / 0.5);
+  animation: breathe 1.8s ease-out infinite;
+}
+@keyframes breathe {
+  0% {
+    box-shadow: 0 0 0 0 rgb(34 197 94 / 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 7px rgb(34 197 94 / 0);
+  }
 }
 
 /* pill badges: black for good, dark grey for "look at it", light grey for unknown, red for faults */
@@ -1950,21 +1973,30 @@ textarea,
 .smart-pill[data-status="verified"],
 .flash-pill[data-state="pass"],
 .test[data-result="通过"] small {
-  background: var(--ink);
-  color: var(--inverse);
+  background: var(--chip-ok);
+  color: var(--chip-ok-ink);
 }
 .part-state[data-tone="warn"],
 .smart-pill[data-status="observe"],
 .flash-pill[data-state="warn"] {
-  background: var(--chip-mid);
-  color: var(--chip-mid-ink);
+  background: var(--chip-warn);
+  color: var(--chip-warn-ink);
 }
 .part-state[data-tone="fail"],
 .smart-pill[data-status="fault"],
 .flash-pill[data-state="block"],
 .test[data-result="失败"] small {
-  background: var(--red);
-  color: #ffffff;
+  background: var(--chip-fail);
+  color: var(--chip-fail-ink);
+}
+.smart-summary [data-status="verified"] b {
+  color: var(--ok);
+}
+.smart-summary [data-status="observe"] b {
+  color: var(--warn);
+}
+.smart-summary [data-status="fault"] b {
+  color: var(--fail);
 }
 .flash-steps li {
   border: 1px solid var(--frame);
@@ -1973,9 +2005,9 @@ textarea,
   font-weight: 600;
 }
 .flash-steps li.done {
-  border-color: var(--chip-low);
-  background: var(--chip-low);
-  color: var(--chip-low-ink);
+  border-color: var(--ok-bg);
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 .flash-steps li.current {
   border-color: var(--ink);
@@ -2006,7 +2038,7 @@ textarea,
   border-left: 3px solid var(--ink);
 }
 #smartLive.live {
-  color: var(--ink);
+  color: var(--ok);
 }
 
 /* the "connect a board" panel is the demo's black hero */

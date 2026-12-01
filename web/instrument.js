@@ -121,7 +121,7 @@ function drawInstrument(connected, transport) {
     );
   body(-6, 57, 22, 20, 7, 7, "#c0c9c5", "#727f81", "#d0d5cb");
   const [lx, ly] = point(23, 80, 2);
-  g.fillStyle = connected ? "#fafafa" : "#ef4444";
+  g.fillStyle = connected ? "#22c55e" : "#ef4444";
   g.beginPath();
   g.arc(lx, ly, 2.1, 0, Math.PI * 2);
   g.fill();
