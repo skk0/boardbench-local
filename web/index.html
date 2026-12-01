@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/static/style.css" />
     <link rel="stylesheet" href="/static/replay.css" />
     <link rel="stylesheet" href="/static/motion.css" />
+    <script defer src="/static/select.js"></script>
     <script defer src="/static/instrument.js"></script>
     <link rel="stylesheet" href="/static/overview.css" />
     <script defer src="/static/energy.js"></script>
@@ -30,507 +31,478 @@
   <body>
     <aside class="rail">
       <div class="brand">
-        <img class="brand-mark" src="/static/assets/boardbench.png" alt="" /><b>BoardBench</b>
+        <b>Board<span>Bench</span></b>
       </div>
-      <div class="rail-label">常用</div>
-      <nav id="tabs" aria-label="常用">
+      <nav id="tabs" aria-label="功能">
+        <div class="rail-label">测试</div>
         <button data-tab="monitor" class="active" aria-current="page">
           <i aria-hidden="true" class="ico activity"></i>板子状态
         </button>
-        <button data-tab="hardware">
-          <i aria-hidden="true" class="ico cpu"></i>自动体检
-        </button>
+        <button data-tab="hardware"><i aria-hidden="true" class="ico checks"></i>自动体检</button>
+        <button data-tab="terminal"><i aria-hidden="true" class="ico terminal"></i>发命令</button>
+        <button data-tab="signal"><i aria-hidden="true" class="ico waveform"></i>读数曲线</button>
+        <button data-tab="overview"><i aria-hidden="true" class="ico sliders-horizontal"></i>运行与电源</button>
+        <div class="rail-label">设备</div>
         <button data-tab="screen"><i aria-hidden="true" class="ico squares-four"></i>屏幕投影</button>
-        <button data-tab="flash">
-          <i aria-hidden="true" class="ico arrows-down-up"></i>刷固件
-        </button>
-        <button data-tab="help">
-          <i aria-hidden="true" class="ico checks"></i>出问题了
-        </button>
-        <button id="history">
-          <i aria-hidden="true" class="ico stack"></i>导出报告
-        </button>
+        <button data-tab="flash"><i aria-hidden="true" class="ico arrows-down-up"></i>刷固件</button>
+        <button data-tab="voice"><i aria-hidden="true" class="ico microphone"></i>语音回声</button>
+        <div class="rail-label">记录</div>
+        <button data-tab="replay"><i aria-hidden="true" class="ico clock-counter-clockwise"></i>回看记录</button>
+        <button data-tab="analysis"><i aria-hidden="true" class="ico cpu"></i>AI 帮我看</button>
+        <button id="history"><i aria-hidden="true" class="ico stack"></i>导出报告</button>
       </nav>
-      <details id="moreTools" class="rail-more">
-        <summary class="rail-label">更多工具</summary>
-        <nav aria-label="更多工具">
-
-          <button data-tab="overview">
-            <i aria-hidden="true" class="ico squares-four"></i>总览图表
-          </button>
-          <button data-tab="terminal">
-            <i aria-hidden="true" class="ico terminal"></i>发命令
-          </button>
-          <button data-tab="signal">
-            <i aria-hidden="true" class="ico waveform"></i>读数曲线
-          </button>
-          <button data-tab="voice">
-            <i aria-hidden="true" class="ico microphone"></i>语音回声
-          </button>
-          <button data-tab="replay">
-            <i aria-hidden="true" class="ico clock-counter-clockwise"></i>回看记录
-          </button>
-          <button data-tab="analysis">
-            <i class="ico waveform" aria-hidden="true"></i>AI 帮我看
-          </button>
-        </nav>
-      </details>
       <div class="rail-bottom">
-        <div class="host">
-          <span class="status-led"></span
-          ><span>只在这台电脑上运行<small>127.0.0.1</small></span>
-        </div>
+        <button data-tab="help"><i aria-hidden="true" class="ico terminal-window"></i>出问题了</button>
+        <button id="theme" aria-label="切换明暗主题"><i aria-hidden="true" class="ico circle-half"></i>明暗</button>
       </div>
     </aside>
     <main>
-      <header class="top">
-        <div class="crumb">
-          <i aria-hidden="true" class="ico squares-four"></i> BoardBench
-          <span>/</span> <b id="crumb">板子状态</b>
+      <header class="bar connect">
+        <div class="instrument">
+          <span class="lamp"></span><span id="linkState">还没连上板子</span>
+        </div>
+        <div class="controls" data-mode="serial">
+          <div class="connection-fields">
+            <label>怎么连
+              <select id="transport">
+                <option value="串口">USB 线</option>
+                <option value="TCP">网络 · TCP</option>
+                <option value="UDP">网络 · UDP</option>
+              </select>
+            </label>
+            <label class="net" hidden>板子的网络地址
+              <input id="host" placeholder="IP 或主机名" autocapitalize="none" spellcheck="false" />
+            </label>
+            <label class="net" hidden>端口号
+              <input id="netPort" type="number" min="1" max="65535" placeholder="9000" />
+            </label>
+            <label class="usb">选板子（USB 端口）<select id="port"></select></label>
+            <label class="usb" title="大多数板子用 115200。看到乱码时再换。">速度（波特率）
+              <input id="baud" type="number" min="300" max="4000000" value="115200" data-suggest="baudRates" />
+              <datalist id="baudRates">
+                <option value="9600"></option><option value="57600"></option><option value="74880"></option>
+                <option value="115200"></option><option value="230400"></option><option value="460800"></option>
+                <option value="921600"></option><option value="1500000"></option><option value="2000000"></option>
+              </datalist>
+            </label>
+            <label class="usb" title="几乎所有板子都是 8N1，不用改。">数据格式
+              <select id="framing">
+                <option>8N1</option><option>8E1</option><option>8O1</option>
+                <option>8N2</option><option>7E1</option><option>7O1</option>
+              </select>
+            </label>
+          </div>
+          <div class="connection-actions">
+            <button class="primary" id="connect" disabled aria-describedby="portNote">连接</button>
+            <button class="usb" id="scan">重新找端口</button>
+            <button class="usb" id="knownUsb">记住的板子</button>
+          </div>
         </div>
         <div class="top-tools">
           <button id="appUpdate" hidden>软件更新</button>
-          <span id="badge" role="status">正在启动…</span
-          ><button id="theme" aria-label="切换明暗主题">
-            <i aria-hidden="true" class="ico circle-half"></i>
-          </button>
         </div>
       </header>
-      <div class="workarea">
-        <div class="heading">
-          <h1>板子测试台</h1>
-          <span id="workdate"></span>
-        </div>
-        <section class="connect">
-          <div class="instrument">
-            <div class="instrument-title">
-              <span class="link-label"
-                ><span class="lamp"></span
-                ><span id="linkState">还没连上板子</span></span
-              >
-              <h2 id="linkTitle">连接板子</h2>
-              <p id="portNote">正在找电脑上的 USB 端口…</p>
+      <div class="grid" id="workGrid">
+        <section class="panel" id="testMainPanel">
+          <section id="screen" class="tab" hidden>
+            <div class="section-title"><i class="ico squares-four" aria-hidden="true"></i><h2>屏幕投影</h2></div>
+            <div id="screenHome"><div class="screen-layout" id="screenLayout">
+              <figure class="screen-stage">
+                <div class="screen-glass"><img id="screenFrame" alt="板子当前的屏幕画面" hidden />
+                  <span id="screenEmpty">等待第一帧画面</span></div>
+                <figcaption><span id="screenStatus" role="status">未连接</span><span id="screenMeta"></span></figcaption>
+              </figure>
+              <form id="screenForm" class="screen-settings">
+                <h3>连接板子屏幕</h3>
+                <label>画面来源<select id="screenSource">
+                  <option value="usb" selected>USB 自动识别 · 保留当前服务</option>
+                  <option value="usb-snap">USB 已知截图命令 · snap</option>
+                  <option value="http">设备截图地址 · 局域网</option>
+                  <option value="mcp">小智标准截图 · 本地会话</option>
+                </select></label>
+                <p id="screenUsbHelp" role="status">等待 USB 板子报告截图能力。</p>
+                <p id="screenMcpHelp" hidden>在「语音回声」连接设备到本地 WebSocket 服务并完成握手，程序会查询固件的截图能力。切换服务前记下原 OTA 地址，测完可切回官方云。</p>
+                <button class="text-link" id="screenSetup" data-go="voice" type="button" hidden>去连接本地小智会话</button>
+                <p id="screenHttpHelp">在板上开启屏幕共享，再填写同一局域网内的设备地址。配套面包板固件双击 BOOT，屏上看配对码，串口日志看 IP。</p>
+                <label>板子地址<input id="screenAddress" required placeholder="如 192.168.1.50" autocomplete="off" spellcheck="false" /></label>
+                <label>截图路径<input id="screenPath" value="/screen.jpg" maxlength="128" required autocomplete="off" spellcheck="false" /></label>
+                <label>配对码<input id="screenCode" placeholder="板上显示的六位数字" inputmode="numeric" type="password" maxlength="6" pattern="[0-9]{6}" autocomplete="off" /></label>
+                <div class="row"><button type="submit" class="primary" id="screenStart">开始投影</button><button type="button" id="screenStop" disabled>停止</button></div>
+              </form>
             </div>
-            <canvas
-              id="boardArt"
-              width="680"
-              height="280"
-              aria-hidden="true"
-            ></canvas>
-          </div>
-          <div class="controls" data-mode="serial">
-            <div class="connection-fields">
-              <label>怎么连
-                <select id="transport">
-                  <option value="串口">USB 线</option>
-                  <option value="TCP">网络 · TCP</option>
-                  <option value="UDP">网络 · UDP</option>
-                </select>
-              </label>
-              <label class="net" hidden>板子的网络地址
-                <input id="host" placeholder="IP 或主机名" autocapitalize="none" spellcheck="false" />
-              </label>
-              <label class="net" hidden>端口号
-                <input id="netPort" type="number" min="1" max="65535" placeholder="9000" />
-              </label>
-              <label class="usb">选板子（USB 端口）<select id="port"></select></label>
-              <label class="usb" title="大多数板子用 115200。看到乱码时再换。">速度（波特率）
-                <input id="baud" type="number" min="300" max="4000000" value="115200" />
-              </label>
-              <label class="usb" title="几乎所有板子都是 8N1，不用改。">数据格式
-                <select id="framing">
-                  <option>8N1</option><option>8E1</option><option>8O1</option>
-                  <option>8N2</option><option>7E1</option><option>7O1</option>
-                </select>
-              </label>
             </div>
-            <div class="connection-actions">
-              <button class="primary" id="connect" disabled aria-describedby="portNote">连接</button>
-              <button class="usb" id="scan">重新找端口</button>
-              <button class="usb" id="knownUsb">记住的板子</button>
+            <button type="button" data-go="hardware" class="screen-jump">边投影边体检</button>
+            <details class="screen-support"><summary>哪些板子和元件能用？</summary>
+              <dl>
+                <dt>标准截图</dt><dd>适用于通过本地小智 WebSocket v1 会话提供 self.screen.snapshot 工具的固件。软件逐页读取设备能力，再请求板内渲染画面。固件缺少截图能力时会提示适配。</dd>
+                <dt>截图地址</dt><dd>ESP32-S3 Wi-Fi 面包板支持配套 ST7789 240×320 和 SSD1306 128×64 投屏固件。征辰 r4 两款在 Wi-Fi 模式下双击音量加键启用。其他板型可填写其单帧 JPEG 或 PNG 截图路径与端口。只有串口日志的设备可在「板子状态」查看输出。</dd>
+                <dt>自动体检</dt><dd>通用串口、ESP32、MicroPython / CircuitPython REPL 和 BoardBenchProbe 各有检查方案。正点原子一代 BOX 的专用探针还能读取六轴、按键、I²C 应答和背光控制状态。</dd>
+                <dt>小智设备</dt><dd>征辰两款和 ESP32-S3 单麦 Wi-Fi 面包板有独立检查清单。收到相应日志时显示屏幕、音频、摄像头、天气、语音连接和 4G 模块记录。</dd>
+                <dt>扩展传感器</dt><dd>固件可按 BoardBench 遥测格式上报温度、湿度、气压等读数和器件型号。未上报的器件不会标为正常。</dd>
+              </dl>
+            </details>
+          </section>
+          <section id="overview" class="tab" hidden></section>
+          <section id="monitor" class="tab">
+            <div class="section-title">
+              <i class="ico activity" aria-hidden="true"></i>
+              <h2>板子状态</h2>
+              <button id="openSmart" class="text-link">做一次自动体检 →</button>
             </div>
-          </div>
-        </section>
-        <div class="stats">
-          <div>
-            <i aria-hidden="true" class="ico stack"></i><small>这次记录的编号</small
-            ><strong id="run">—</strong>
-          </div>
-          <div>
-            <i aria-hidden="true" class="ico checks"></i
-            ><small id="countsLabel">检查通过 / 没通过</small><strong id="counts">0 / 0</strong>
-          </div>
-          <div>
-            <i aria-hidden="true" class="ico arrows-down-up"></i
-            ><small>收到 / 发出的数据（字节）</small><strong id="bytes">0 / 0</strong>
-          </div>
-          <div>
-            <i aria-hidden="true" class="ico activity"></i
-            ><small>正在做</small><strong id="job">没有任务</strong>
-          </div>
-        </div>
-        <div class="grid">
-          <section class="panel" id="testMainPanel">
-            <section id="screen" class="tab" hidden>
-              <div class="section-title"><i class="ico squares-four" aria-hidden="true"></i><h2>屏幕投影</h2></div>
-              <div id="screenHome"><div class="screen-layout" id="screenLayout">
-                <figure class="screen-stage">
-                  <div class="screen-glass"><img id="screenFrame" alt="板子当前的屏幕画面" hidden />
-                    <span id="screenEmpty">等待第一帧画面</span></div>
-                  <figcaption><span id="screenStatus" role="status">未连接</span><span id="screenMeta"></span></figcaption>
-                </figure>
-                <form id="screenForm" class="screen-settings">
-                  <h3>连接板子屏幕</h3>
-                  <label>画面来源<select id="screenSource">
-                    <option value="usb" selected>USB 自动识别 · 保留当前服务</option>
-                    <option value="usb-snap">USB 已知截图命令 · snap</option>
-                    <option value="http">设备截图地址 · 局域网</option>
-                    <option value="mcp">小智标准截图 · 本地会话</option>
-                  </select></label>
-                  <p id="screenUsbHelp" role="status">等待 USB 板子报告截图能力。</p>
-                  <p id="screenMcpHelp" hidden>在「语音回声」连接设备到本地 WebSocket 服务并完成握手，程序会查询固件的截图能力。切换服务前记下原 OTA 地址，测完可切回官方云。</p>
-                  <button class="text-link" id="screenSetup" data-go="voice" type="button" hidden>去连接本地小智会话</button>
-                  <p id="screenHttpHelp">在板上开启屏幕共享，再填写同一局域网内的设备地址。配套面包板固件双击 BOOT，屏上看配对码，串口日志看 IP。</p>
-                  <label>板子地址<input id="screenAddress" required placeholder="如 192.168.1.50" autocomplete="off" spellcheck="false" /></label>
-                  <label>截图路径<input id="screenPath" value="/screen.jpg" maxlength="128" required autocomplete="off" spellcheck="false" /></label>
-                  <label>配对码<input id="screenCode" placeholder="板上显示的六位数字" inputmode="numeric" type="password" maxlength="6" pattern="[0-9]{6}" autocomplete="off" /></label>
-                  <div class="row"><button type="submit" class="primary" id="screenStart">开始投影</button><button type="button" id="screenStop" disabled>停止</button></div>
-                </form>
+            <details class="explain"><summary>这页怎么看</summary>
+              <p>连上后默认只监听板子的输出，不给板子发任何东西。板子报告了哪个部件（屏幕、Wi-Fi、喇叭…），就列出哪个。
+                绿色“有读数 / 有应答”是正常；红色是板子自己报了错；“未上报”只表示固件没说，不代表坏了。点部件名能看它的原始记录。</p>
+            </details>
+            <div id="monitorEmpty" class="empty-board">
+              <canvas id="boardArt" width="680" height="280" aria-hidden="true"></canvas>
+              <div>
+                <h3>接上板子就开始</h3>
+                <ol>
+                  <li>用<b>能传数据</b>的 USB 线把板子接到电脑。</li>
+                  <li>在上面选好端口点“连接”；勾了“插上就自动连接”会自己连。</li>
+                  <li>板子输出的内容出现在右边，认出来的型号和部件列在这里。</li>
+                </ol>
               </div>
+            </div>
+            <div id="monitorIdentity" hidden></div>
+            <div class="monitor-summary">
+              <div class="row">
+                <button id="identifyMcu" disabled aria-describedby="identifyMcuHint">识别主控</button>
+                <small id="identifyMcuHint">通过 USB 读取 ESP 系列主控。点击会重启板子，固件保留。</small>
               </div>
-              <button type="button" data-go="hardware" class="screen-jump">边投影边体检</button>
-              <details class="screen-support"><summary>哪些板子和元件能用？</summary>
-                <dl>
-                  <dt>标准截图</dt><dd>适用于通过本地小智 WebSocket v1 会话提供 self.screen.snapshot 工具的固件。软件逐页读取设备能力，再请求板内渲染画面。固件缺少截图能力时会提示适配。</dd>
-                  <dt>截图地址</dt><dd>ESP32-S3 Wi-Fi 面包板支持配套 ST7789 240×320 和 SSD1306 128×64 投屏固件。征辰 r4 两款在 Wi-Fi 模式下双击音量加键启用。其他板型可填写其单帧 JPEG 或 PNG 截图路径与端口。只有串口日志的设备可在「板子状态」查看输出。</dd>
-                  <dt>自动体检</dt><dd>通用串口、ESP32、MicroPython / CircuitPython REPL 和 BoardBenchProbe 各有检查方案。正点原子一代 BOX 的专用探针还能读取六轴、按键、I²C 应答和背光控制状态。</dd>
-                  <dt>小智设备</dt><dd>征辰两款和 ESP32-S3 单麦 Wi-Fi 面包板有独立检查清单。收到相应日志时显示屏幕、音频、摄像头、天气、语音连接和 4G 模块记录。</dd>
-                  <dt>扩展传感器</dt><dd>固件可按 BoardBench 遥测格式上报温度、湿度、气压等读数和器件型号。未上报的器件不会标为正常。</dd>
-                </dl>
-              </details>
-            </section>
-            <section id="overview" class="tab" hidden></section>
-            <section id="monitor" class="tab">
-              <div class="section-title">
-                <i class="ico activity" aria-hidden="true"></i>
-                <h2>板子上各个部件的状态</h2>
-                <button id="openSmart" class="text-link">做一次自动体检 →</button>
+              <p id="mcuResult" role="status"></p>
+            </div>
+            <div class="monitor-toolbar">
+              <div class="monitor-bar">
+                <label class="checkline" title="自动监听已记住的板子或唯一新插入的可识别 USB 串口。识别到 USB 截图能力后读取画面。"><input type="checkbox" id="autoUsb" />插上就自动连接</label>
+                <label class="checkline"><input type="checkbox" id="onlyReported" />只看有报告的部件</label>
               </div>
-              <p class="explain"><b>这是什么：</b>连上后默认监听板子的输出。板子报告了哪个部件（屏幕、Wi-Fi、喇叭…），就列出哪个。
-                <b>该怎么看：</b>绿色“有读数 / 有应答”是正常；红色是板子自己报了错；“未上报”只表示固件没说，不代表坏了。点部件名能看它的原始记录。</p>
-              <div class="monitor-summary">
-                <strong id="monitorInfo"></strong>
-                <div id="deviceIdentity" class="row" aria-label="设备上报的标识" hidden></div>
-                <div class="row">
-                  <button id="identifyMcu" disabled aria-describedby="identifyMcuHint">识别主控</button>
-                  <small id="identifyMcuHint">通过 USB 读取 ESP 系列主控。点击会重启板子，固件保留。</small>
-                </div>
-                <p id="mcuResult" role="status"></p>
-                <p id="monitorHelp" hidden></p>
+              <div class="monitor-actions">
+                <button id="cadence">多久没报算超时</button>
+                <button id="endurance">长时间稳定性测试</button>
               </div>
-              <div class="monitor-toolbar">
-                <div class="monitor-bar">
-                  <label class="checkline" title="自动监听已记住的板子或唯一新插入的可识别 USB 串口。识别到 USB 截图能力后读取画面。"><input type="checkbox" id="autoUsb" />插上就自动连接</label>
-                  <label class="checkline"><input type="checkbox" id="onlyReported" />只看有报告的部件</label>
-                </div>
-                <div class="monitor-actions">
-                  <button id="cadence">多久没报算超时</button>
-                  <button id="endurance">长时间稳定性测试</button>
-                </div>
-              </div>
-              <p id="usbMessage" class="usb-message" role="status" hidden></p>
-              <div class="part-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>部件</th>
-                      <th>状态</th>
-                      <th>最新读数 / 板子说的话</th>
-                      <th>更新时间</th>
-                    </tr>
-                  </thead>
-                  <tbody id="componentRows"></tbody>
-                </table>
-                <p id="emptyParts" hidden>还没有部件报告。板子说出能看懂的信息后，部件会自动出现。</p>
-              </div>
-            </section>
-            <section id="flash" class="tab" hidden>
-              <div class="section-title">
-                <i class="ico arrows-down-up" aria-hidden="true"></i>
-                <h2>刷固件</h2>
-              </div>
-              <p class="explain"><b>这是什么：</b>把新的程序（固件）写进板子。每一步都先检查、先备份；Wi-Fi、音量这些设置默认不动；刷坏了可以一键恢复。
+            </div>
+            <p id="usbMessage" class="usb-message" role="status" hidden></p>
+            <div class="table-caption">
+              <strong id="monitorInfo"></strong>
+              <small id="monitorHelp" hidden></small>
+            </div>
+            <div class="part-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>部件</th>
+                    <th>状态</th>
+                    <th>最新读数 / 板子说的话</th>
+                    <th>更新时间</th>
+                  </tr>
+                </thead>
+                <tbody id="componentRows"></tbody>
+              </table>
+              <p id="emptyParts" hidden>还没有部件报告。板子说出能看懂的信息后，部件会自动出现。</p>
+            </div>
+          </section>
+          <section id="flash" class="tab" hidden>
+            <div class="section-title">
+              <i class="ico arrows-down-up" aria-hidden="true"></i>
+              <h2>刷固件</h2>
+            </div>
+            <details class="explain"><summary>刷之前先看</summary>
+              <p>把新的程序（固件）写进板子。每一步都先检查、先备份；Wi-Fi、音量这些设置默认不动；刷坏了可以一键恢复。
                 <b>注意：</b>刷写时别拔线、别关软件。看板子状态时软件只“听”不写，只有在这里点了按钮才会写板子。</p>
-              <ol id="flashSteps" class="flash-steps" aria-label="刷固件的步骤"></ol>
-              <div id="flashBody" aria-live="polite"></div>
-            </section>
-            <section id="help" class="tab" hidden>
-              <div class="section-title">
-                <i class="ico checks" aria-hidden="true"></i>
-                <h2>出问题了怎么办</h2>
+            </details>
+            <ol id="flashSteps" class="flash-steps" aria-label="刷固件的步骤"></ol>
+            <div id="flashBody" aria-live="polite"></div>
+          </section>
+          <section id="help" class="tab" hidden>
+            <div class="section-title">
+              <i class="ico terminal-window" aria-hidden="true"></i>
+              <h2>出问题了怎么办</h2>
+            </div>
+            <p class="lead">按你看到的情况，从上往下试。每一条后面的按钮会直接带你去对应的地方。</p>
+            <div class="help-list">
+              <details open>
+                <summary>列表里找不到我的板子 / 连不上</summary>
+                <ol>
+                  <li>换一根<b>能传数据</b>的 USB 线（有些线只能充电），插紧。</li>
+                  <li>关掉别的串口软件（Arduino 串口监视器、其他刷机工具），它们会占着端口。</li>
+                  <li>Windows：在“设备管理器”里看有没有带黄色感叹号的设备，有的话装板子 USB 芯片的驱动（常见 CH340、CP210x）。</li>
+                  <li>点“重新找端口”。还不行就拔掉再插一次。</li>
+                </ol>
+                <div class="row"><button data-go="monitor" data-focus="scan">去连接板子</button></div>
+              </details>
+              <details>
+                <summary>板子一直重启、连上又断开</summary>
+                <p>有些板子（比如用自带 USB 口的 ESP32-S3）在电脑“打开”端口时会被重启。本软件已经用不会触发重启的方式打开端口；如果板子刚连上就断，软件会等一会儿再连，连续 3 次都这样就停下来，并在“板子状态”页说明原因。</p>
+                <p>还是反复重启：换到板子上标着 <b>UART</b> 的那个 USB 口，或者看看是不是供电不够（换个 USB 口、别用延长线）。</p>
+                <div class="row"><button data-go="monitor">看板子状态</button></div>
+              </details>
+              <details>
+                <summary>能连上，但屏幕、声音或按键不正常</summary>
+                <ol>
+                  <li>先做“自动体检”，看哪个部件被标成“异常”，点后面的日志编号看原文。</li>
+                  <li>在右边的记录里只看“出错”，常常能直接看到原因。</li>
+                  <li>需要人一项一项确认的（看屏幕、听声音），用自动体检页最下面的“人工逐项检查”。</li>
+                </ol>
+                <div class="row"><button data-go="hardware">做自动体检</button><button data-go="monitor" data-errors="1">只看出错的记录</button></div>
+              </details>
+              <details>
+                <summary>刷完固件开不了机 / 刷坏了</summary>
+                <ol>
+                  <li>每次刷写前软件都自动备份了。到“刷固件”页最下面的“以前的备份”，点“恢复这个备份”。</li>
+                  <li>如果软件连不上板子：按住板子上的 <b>BOOT</b> 键，再按一下 <b>RESET</b>（或 RST）键，松开 BOOT，然后再点恢复。</li>
+                </ol>
+                <div class="row"><button data-go="flash">去恢复备份</button></div>
+              </details>
+              <details>
+                <summary>想请别人帮忙看看</summary>
+                <ol>
+                  <li>“导出报告”：TXT 给人看，JSON 是完整数据，表格（CSV）能用 Excel 打开。</li>
+                  <li>“分享故障记录”（在导出报告里）：只打包出错前后的内容，会先遮住密码、地址等敏感信息，你还能再删改。</li>
+                  <li>“AI 帮我看”：用你自己设置的 AI 分析，发送前会先给你看内容。</li>
+                </ol>
+                <div class="row"><button data-go="report">导出报告</button><button data-go="analysis">AI 帮我看</button></div>
+              </details>
+            </div>
+          </section>
+          <section id="hardware" class="tab" hidden>
+            <div class="section-title smart-heading">
+              <i class="ico checks" aria-hidden="true"></i>
+              <h2>自动体检</h2>
+              <span id="smartLive">等待连接</span>
+            </div>
+            <details class="explain"><summary>这页怎么看</summary>
+              <p>根据板子自己输出的信息，自动判断每个部件是好是坏，不会给板子发命令。
+                “已验证”有证据说明正常；“异常”是板子报了错；“还看不出来”只是还没看到相关信息。点“日志 L123”能看原文。</p>
+            </details>
+            <details class="smart-profile">
+              <summary><span>测试清单</span> <strong id="smartProfileName"></strong></summary>
+              <label for="profile">选和你手上一样的板子和固件；不确定就选“通用串口设备”</label>
+              <div class="row">
+                <select id="profile"></select>
+                <button id="new">换成这个型号重新记录</button>
               </div>
-              <p class="explain">按你看到的情况，从上往下试。每一条后面的按钮会直接带你去对应的地方。</p>
-              <div class="help-list">
-                <details open>
-                  <summary>列表里找不到我的板子 / 连不上</summary>
-                  <ol>
-                    <li>换一根<b>能传数据</b>的 USB 线（有些线只能充电），插紧。</li>
-                    <li>关掉别的串口软件（Arduino 串口监视器、其他刷机工具），它们会占着端口。</li>
-                    <li>Windows：在“设备管理器”里看有没有带黄色感叹号的设备，有的话装板子 USB 芯片的驱动（常见 CH340、CP210x）。</li>
-                    <li>点“重新找端口”。还不行就拔掉再插一次。</li>
-                  </ol>
-                  <div class="row"><button data-go="monitor" data-focus="scan">去连接板子</button></div>
-                </details>
-                <details>
-                  <summary>板子一直重启、连上又断开</summary>
-                  <p>有些板子（比如用自带 USB 口的 ESP32-S3）在电脑“打开”端口时会被重启。本软件已经用不会触发重启的方式打开端口；如果板子刚连上就断，软件会等一会儿再连，连续 3 次都这样就停下来，并在“板子状态”页说明原因。</p>
-                  <p>还是反复重启：换到板子上标着 <b>UART</b> 的那个 USB 口，或者看看是不是供电不够（换个 USB 口、别用延长线）。</p>
-                  <div class="row"><button data-go="monitor">看板子状态</button></div>
-                </details>
-                <details>
-                  <summary>能连上，但屏幕、声音或按键不正常</summary>
-                  <ol>
-                    <li>先做“自动体检”，看哪个部件被标成“异常”，点后面的日志编号看原文。</li>
-                    <li>在右边的记录里只看“出错”，常常能直接看到原因。</li>
-                    <li>需要人一项一项确认的（看屏幕、听声音），用自动体检页最下面的“人工逐项检查”。</li>
-                  </ol>
-                  <div class="row"><button data-go="hardware">做自动体检</button><button data-go="monitor" data-errors="1">只看出错的记录</button></div>
-                </details>
-                <details>
-                  <summary>刷完固件开不了机 / 刷坏了</summary>
-                  <ol>
-                    <li>每次刷写前软件都自动备份了。到“刷固件”页最下面的“以前的备份”，点“恢复这个备份”。</li>
-                    <li>如果软件连不上板子：按住板子上的 <b>BOOT</b> 键，再按一下 <b>RESET</b>（或 RST）键，松开 BOOT，然后再点恢复。</li>
-                  </ol>
-                  <div class="row"><button data-go="flash">去恢复备份</button></div>
-                </details>
-                <details>
-                  <summary>想请别人帮忙看看</summary>
-                  <ol>
-                    <li>“导出报告”：TXT 给人看，JSON 是完整数据，表格（CSV）能用 Excel 打开。</li>
-                    <li>“分享故障记录”（在导出报告里）：只打包出错前后的内容，会先遮住密码、地址等敏感信息，你还能再删改。</li>
-                    <li>“AI 帮我看”：用你自己设置的 AI 分析，发送前会先给你看内容。</li>
-                  </ol>
-                  <div class="row"><button data-go="report">导出报告</button><button data-go="analysis">AI 帮我看</button></div>
-                </details>
-              </div>
-            </section>
-            <section id="hardware" class="tab" hidden>
-              <div class="section-title smart-heading">
-                <i class="ico cpu" aria-hidden="true"></i>
-                <h2>自动体检</h2>
-                <span id="smartLive">等待连接</span>
-              </div>
-              <p class="explain"><b>这是什么：</b>根据板子自己输出的信息，自动判断每个部件是好是坏，不会给板子发命令。
-                <b>该怎么看：</b>“已验证”有证据说明正常；“异常”是板子报了错；“证据不足”只是还没看到相关信息。点“日志 L123”能看原文。</p>
-              <details class="smart-profile">
-                <summary><span>测试清单</span> <strong id="smartProfileName"></strong></summary>
-                <label for="profile">选和你手上一样的板子和固件；不确定就选“通用串口设备”</label>
-                <div class="row">
-                  <select id="profile"></select>
-                  <button id="new">换成这个型号重新记录</button>
+            </details>
+            <p id="smartHelp" role="status">连接板子后会自动读取日志并显示结论。</p>
+            <button id="stopManualForSmart" hidden>结束人工检查</button>
+            <div id="smartSummary" class="smart-summary" hidden></div>
+            <div id="smartMain" class="smart-list"></div>
+            <details id="smartPending" class="smart-disclosure" hidden>
+              <summary id="smartPendingLabel">待验证项目</summary>
+              <div id="smartPendingRows" class="smart-list"></div>
+            </details>
+            <div class="row smart-actions">
+              <button id="smartSave" disabled>保存这次体检结果</button>
+              <span id="smartSaved" role="status"></span>
+              <a id="smartTxt" class="text-link" hidden download>导出 TXT</a>
+              <a id="smartJson" class="text-link" hidden download>导出 JSON</a>
+            </div>
+            <details id="manualSuite" class="manual-suite">
+              <summary>人工逐项检查和高级工具<span id="manualFlag"></span></summary>
+              <div class="suite-box">
+                <div class="section-title">
+                  <i class="ico checks" aria-hidden="true"></i>
+                  <h2>按步骤人工检查</h2>
                 </div>
-              </details>
-              <p id="smartHelp" role="status">连接板子后会自动读取日志并显示结论。</p>
-              <button id="stopManualForSmart" hidden>结束人工检查</button>
-              <div id="smartSummary" class="smart-summary" hidden></div>
-              <div id="smartMain" class="smart-list"></div>
-              <details id="smartPending" class="smart-disclosure" hidden>
-                <summary id="smartPendingLabel">待验证项目</summary>
-                <div id="smartPendingRows" class="smart-list"></div>
-              </details>
-              <div class="row smart-actions">
-                <button id="smartSave" disabled>保存这次体检结果</button>
-                <span id="smartSaved" role="status"></span>
-                <a id="smartTxt" class="text-link" hidden download>导出 TXT</a>
-                <a id="smartJson" class="text-link" hidden download>导出 JSON</a>
-              </div>
-              <details id="manualSuite" class="manual-suite">
-                <summary>人工逐项检查和高级工具<span id="manualFlag"></span></summary>
-                <div class="suite-box">
-                  <div class="section-title">
-                    <i class="ico checks" aria-hidden="true"></i>
-                    <h2>按步骤人工检查</h2>
+                <p>软件一组一组告诉你要看什么、听什么，你按实际情况选“通过 / 失败 / 跳过”。</p>
+                <div id="suiteLaunch">
+                  <p id="suiteScope"></p>
+                  <div class="row">
+                    <button id="runBoard">全部检查一遍</button
+                    ><button id="runQuick">只查常用的</button>
                   </div>
-                  <p>软件一组一组告诉你要看什么、听什么，你按实际情况选“通过 / 失败 / 跳过”。</p>
-                  <div id="suiteLaunch">
-                    <p id="suiteScope"></p>
-                    <div class="row">
-                      <button id="runBoard">全部检查一遍</button
-                      ><button id="runQuick">只查常用的</button>
-                    </div>
-                  </div>
-                  <div id="suiteProgress" aria-live="polite"></div>
                 </div>
-                <div class="row">
-                  <button id="import">导入检查清单</button
-                  ><a id="template" class="button">下载检查清单</a
-                  ><input
-                    type="file"
-                    hidden
-                    id="file"
-                    accept="application/json,.json"
-                  />
-                </div>
-                <div class="divider"></div>
-                <h2 id="suite">检查项目</h2>
-                <div class="row">
-                  <button id="probe" title="让板子进下载模式读出芯片型号和闪存大小，板子会重启。">读芯片型号和闪存</button
-                  ><button id="backup" title="把板子上的全部内容读出来存到电脑上。">备份整块闪存</button
-                  ><button id="all" title="按清单给板子发命令并等它回答。">自动发命令检查</button
-                  ><button id="stop">停止当前任务</button>
-                </div>
-                <div id="tests"></div>
-              </details>
-            </section>
-            <section id="terminal" class="tab" hidden>
-              <h2>给板子发命令</h2>
-              <p class="explain"><b>这是什么：</b>直接给板子发一段文字或数据，适合知道板子支持哪些命令的人。不知道发什么就不用这个页面。发出和收到的内容都会记在右边的记录里。</p>
-              <label
-                >要发的内容<textarea
-                  id="sendText"
-                  rows="4"
-                  placeholder="输入命令；选“十六进制”时输入像 01 02 0A 这样的字节"
-                ></textarea>
-              </label>
-              <div class="row terminal-options">
-                <label
-                  >按什么发<select id="encoding">
-                    <option value="UTF-8">文字</option>
-                    <option value="HEX">十六进制</option>
-                  </select></label
-                ><label title="大多数命令行固件用 CRLF（回车换行）。"
-                  >结尾加<select id="ending">
-                    <option>CRLF</option>
-                    <option>LF</option>
-                    <option>CR</option>
-                    <option>无</option>
-                  </select></label
-                ><button class="primary" id="send">发送</button>
+                <div id="suiteProgress" aria-live="polite"></div>
+              </div>
+              <div class="row">
+                <button id="import">导入检查清单</button
+                ><a id="template" class="button">下载检查清单</a
+                ><input
+                  type="file"
+                  hidden
+                  id="file"
+                  accept="application/json,.json"
+                />
               </div>
               <div class="divider"></div>
-              <h2>写个备注</h2>
-              <p>记下用的什么线、怎么供电、按了什么键、看到了什么怪现象，导出报告时会一起带上。</p>
-              <label>备注<textarea id="noteText" rows="3"></textarea></label
-              ><button id="note">记到记录里</button>
-            </section>
-            <section id="signal" class="tab" hidden>
-              <section id="motionView"></section>
-              <h2>读数曲线</h2>
-              <p class="explain"><b>这是什么：</b>把板子最近输出的数字画成曲线（例如温度、电压）。板子要输出像
-                <code>{"temp":23.5}</code>、<code>temp=23.5</code> 或 <code>1.2,3.4</code> 这样的行，才有曲线。</p>
-              <div id="charts"></div>
-            </section>
-            <section id="voice" class="tab" hidden>
-              <h2>语音回声测试（小智）</h2>
-              <p class="explain"><b>这是什么：</b>检查小智板子的麦克风和喇叭：你对板子说话，电脑把声音原样传回去让板子播放。不用联网到云端。
-                <b>要求：</b>板子和电脑连同一个 Wi-Fi，固件允许改“OTA 地址”（WebSocket v1 协议）。</p>
-              <div class="row voice-options">
-                <label title="电脑在这个 Wi-Fi 里的地址，一般自动填好。">电脑的局域网地址<input id="ip" /></label
-                ><label
-                  >端口号<input id="lanPort" type="number" value="8788"
-                /></label>
-                <button class="primary" id="echo">开始回声测试</button>
+              <h2 id="suite">检查项目</h2>
+              <div class="row">
+                <button id="probe" title="让板子进下载模式读出芯片型号和闪存大小，板子会重启。">读芯片型号和闪存</button
+                ><button id="backup" title="把板子上的全部内容读出来存到电脑上。">备份整块闪存</button
+                ><button id="all" title="按清单给板子发命令并等它回答。">自动发命令检查</button
+                ><button id="stop">停止当前任务</button>
               </div>
-              <p id="echoInfo"></p>
-              <button id="echoCheckin" class="text-link" hidden></button>
+              <div id="tests"></div>
+            </details>
+          </section>
+          <section id="terminal" class="tab" hidden>
+            <div class="section-title">
+              <i class="ico terminal" aria-hidden="true"></i>
+              <h2>给板子发命令</h2>
+            </div>
+            <details class="explain"><summary>这页怎么用</summary>
+              <p>直接给板子发一段文字或数据，适合知道板子支持哪些命令的人。不知道发什么就不用这个页面。发出和收到的内容都会记在右边的记录里。</p>
+            </details>
+            <label
+              >要发的内容<textarea
+                id="sendText"
+                rows="2"
+                spellcheck="false"
+                autocapitalize="none"
+                placeholder="输入命令后按回车发送；选“十六进制”时输入像 01 02 0A 这样的字节"
+              ></textarea>
+            </label>
+            <div class="row terminal-options">
               <label
-                >填到板子里的 OTA 地址<input
-                  id="ota"
-                  readonly
-                  placeholder="点“开始回声测试”后显示"
+                >按什么发<select id="encoding">
+                  <option value="UTF-8">文字</option>
+                  <option value="HEX">十六进制</option>
+                </select></label
+              ><label title="大多数命令行固件用 CRLF（回车换行）。"
+                >结尾加<select id="ending">
+                  <option>CRLF</option>
+                  <option>LF</option>
+                  <option>CR</option>
+                  <option>无</option>
+                </select></label
+              ><button class="primary" id="send">发送</button>
+              <small class="key-hint">回车发送 · Shift+回车换行 · ↑ ↓ 翻以前发过的</small>
+            </div>
+            <div class="divider"></div>
+            <h2>写个备注</h2>
+            <p>记下用的什么线、怎么供电、按了什么键、看到了什么怪现象，导出报告时会一起带上。</p>
+            <label>备注<textarea id="noteText" rows="3"></textarea></label
+            ><button id="note">记到记录里</button>
+          </section>
+          <section id="signal" class="tab" hidden>
+            <div class="section-title">
+              <i class="ico waveform" aria-hidden="true"></i>
+              <h2>读数曲线</h2>
+            </div>
+            <details class="explain"><summary>怎样才有曲线</summary>
+              <p>把板子最近输出的数字画成曲线（例如温度、电压）。板子要连续输出像
+                <code>{"temp":23.5}</code>、<code>temp=23.5</code> 或 <code>1.2,3.4</code> 这样的行，才有曲线。只出现过一次的数字不画。</p>
+            </details>
+            <div id="charts"></div>
+            <section id="motionView"></section>
+          </section>
+          <section id="voice" class="tab" hidden>
+            <div class="section-title">
+              <i class="ico microphone" aria-hidden="true"></i>
+              <h2>语音回声测试（小智）</h2>
+            </div>
+            <details class="explain"><summary>这页怎么用</summary>
+              <p>检查小智板子的麦克风和喇叭：你对板子说话，电脑把声音原样传回去让板子播放。不用联网到云端。
+                <b>要求：</b>板子和电脑连同一个 Wi-Fi，固件允许改“OTA 地址”（WebSocket v1 协议）。</p>
+            </details>
+            <div class="row voice-options">
+              <label title="电脑在这个 Wi-Fi 里的地址，一般自动填好。">电脑的局域网地址<input id="ip" /></label
+              ><label
+                >端口号<input id="lanPort" type="number" value="8788"
               /></label>
-              <p>
-                步骤：① 先抄下板子原来的 OTA 地址；② 在板子的配网页面里临时换成上面的地址；③ 唤醒板子，说一串数字（最多录 3 秒），板子会把你的声音播回来；④ 测完把原地址改回去。
-              </p>
-              <p>
-                声音清不清楚、屏幕字对不对，由你自己判断；右边的记录会写下每一步有没有成功。
-              </p>
-            </section>
-            <section id="replay" class="tab" hidden></section>
-            <section id="analysis" class="tab" hidden>
-              <div class="section-title">
-                <i class="ico waveform" aria-hidden="true"></i>
-                <h2>AI 帮我看</h2>
-              </div>
-              <p class="explain"><b>这是什么：</b>把这次记录里的错误和前后几行交给你自己配置的 AI 模型，请它帮忙分析原因。发送前一定先给你看要发出去的内容，确认后才发。</p>
-              <div class="ai-layout">
-                <div class="ai-controls">
-                  <label>哪次记录<select id="aiRun"></select></label>
+              <button class="primary" id="echo">开始回声测试</button>
+            </div>
+            <p id="echoInfo"></p>
+            <button id="echoCheckin" class="text-link" hidden></button>
+            <label
+              >填到板子里的 OTA 地址<input
+                id="ota"
+                readonly
+                placeholder="点“开始回声测试”后显示"
+            /></label>
+            <p>
+              步骤：① 先抄下板子原来的 OTA 地址；② 在板子的配网页面里临时换成上面的地址；③ 唤醒板子，说一串数字（最多录 3 秒），板子会把你的声音播回来；④ 测完把原地址改回去。
+            </p>
+            <p>
+              声音清不清楚、屏幕字对不对，由你自己判断；右边的记录会写下每一步有没有成功。
+            </p>
+          </section>
+          <section id="replay" class="tab" hidden></section>
+          <section id="analysis" class="tab" hidden>
+            <div class="section-title">
+              <i class="ico cpu" aria-hidden="true"></i>
+              <h2>AI 帮我看</h2>
+            </div>
+            <details class="explain"><summary>会发出去什么</summary>
+              <p>把这次记录里的错误和前后几行交给你自己配置的 AI 模型，请它帮忙分析原因。发送前一定先给你看要发出去的内容，确认后才发。</p>
+            </details>
+            <div class="ai-layout">
+              <div class="ai-controls">
+                <label>哪次记录<select id="aiRun"></select></label>
+                <label
+                  >给 AI 看哪些内容<select id="aiFocus">
+                    <option value="fault">出错的地方和前后几行</option>
+                    <option value="recent">最近 60 行记录</option>
+                  </select></label
+                >
+                <label
+                  >想查什么<textarea
+                    id="aiQuestion"
+                    rows="3"
+                    maxlength="1500"
+                    placeholder="例如：为什么设备能签到，却没有声音？"
+                  ></textarea>
+                </label>
+                <button id="aiPreview" class="primary">先看看要发什么</button>
+                <details id="aiSettings">
+                  <summary>设置用哪个 AI（第一次用先填这里）</summary>
                   <label
-                    >给 AI 看哪些内容<select id="aiFocus">
-                      <option value="fault">出错的地方和前后几行</option>
-                      <option value="recent">最近 60 行记录</option>
-                    </select></label
+                    >API 地址<input
+                      type="url"
+                      id="aiBase"
+                      placeholder="http://127.0.0.1:11434/v1"
+                  /></label>
+                  <label
+                    >API Key<input
+                      type="password"
+                      autocomplete="new-password"
+                      id="aiKey"
+                  /></label>
+                  <label class="checkline"
+                    ><input
+                      type="checkbox"
+                      id="aiRemember"
+                    />使用系统钥匙串记住密钥</label
                   >
                   <label
-                    >想查什么<textarea
-                      id="aiQuestion"
-                      rows="3"
-                      maxlength="1500"
-                      placeholder="例如：为什么设备能签到，却没有声音？"
-                    ></textarea>
-                  </label>
-                  <button id="aiPreview" class="primary">先看看要发什么</button>
-                  <details id="aiSettings">
-                    <summary>设置用哪个 AI（第一次用先填这里）</summary>
-                    <label
-                      >API 地址<input
-                        type="url"
-                        id="aiBase"
-                        placeholder="http://127.0.0.1:11434/v1"
-                    /></label>
-                    <label
-                      >API Key<input
-                        type="password"
-                        autocomplete="new-password"
-                        id="aiKey"
-                    /></label>
-                    <label class="checkline"
-                      ><input
-                        type="checkbox"
-                        id="aiRemember"
-                      />使用系统钥匙串记住密钥</label
-                    >
-                    <label
-                      >模型名称<input
-                        id="aiModel"
-                        list="aiModels"
-                        placeholder="选择或填写服务端模型 ID" /><datalist
-                        id="aiModels"
-                      ></datalist
-                    ></label>
-                    <div class="row">
-                      <button id="aiList">读取模型列表</button
-                      ><button id="aiTest">测试连接</button>
-                    </div>
-                    <div class="row">
-                      <button id="aiSave">保存设置</button
-                      ><button id="aiForget">清除密钥</button>
-                    </div>
-                  </details>
-                  <p id="aiStatus" role="status" aria-live="polite"></p>
-                </div>
-                <div class="ai-output">
-                  <div id="aiPayload" role="region" aria-label="分析资料预览" tabindex="-1" hidden></div>
-                  <h2>以前的分析</h2>
-                  <div id="aiResults"></div>
-                </div>
+                    >模型名称<input
+                      id="aiModel"
+                      list="aiModels"
+                      placeholder="选择或填写服务端模型 ID" /><datalist
+                      id="aiModels"
+                    ></datalist
+                  ></label>
+                  <div class="row">
+                    <button id="aiList">读取模型列表</button
+                    ><button id="aiTest">测试连接</button>
+                  </div>
+                  <div class="row">
+                    <button id="aiSave">保存设置</button
+                    ><button id="aiForget">清除密钥</button>
+                  </div>
+                </details>
+                <p id="aiStatus" role="status" aria-live="polite"></p>
               </div>
-            </section>
+              <div class="ai-output">
+                <div id="aiPayload" role="region" aria-label="分析资料预览" tabindex="-1" hidden></div>
+                <h2>以前的分析</h2>
+                <div id="aiResults"></div>
+              </div>
+            </div>
           </section>
-          <div id="testSide">
-            <details id="screenDock" hidden>
-              <summary><span>板子屏幕</span><small id="screenDockHint">展开连接</small></summary>
-              <div id="screenDockContent"></div>
-            </details>
+        </section>
+        <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="拖动调整左右宽度" tabindex="0"></div>
+        <div id="testSide">
+          <details id="screenDock" hidden>
+            <summary><span>板子屏幕</span><small id="screenDockHint">展开连接</small></summary>
+            <div id="screenDockContent"></div>
+          </details>
           <section class="panel logpanel">
             <div class="loghead">
-              <div>
-                <div class="section-title">
-                  <i aria-hidden="true" class="ico terminal-window"></i>
-                  <h2>记录</h2>
-                </div>
+              <div class="section-title">
+                <i aria-hidden="true" class="ico terminal-window"></i>
+                <h2>记录</h2>
+                <span id="logCount"></span>
               </div>
               <div class="row">
                 <button id="analyzeFromLog">让 AI 看看</button
@@ -560,12 +532,19 @@
             </div>
             <div class="stream" id="stream" tabindex="0"></div>
             <div class="logfoot">
-              <span id="logCount"></span><a id="logCSV" title="表格文件，Excel 能打开">导出表格 ↓</a>
+              <span>选中文字可以直接复制；往上翻会自动停住</span><a id="logCSV" title="表格文件，Excel 能打开">导出表格 ↓</a>
             </div>
           </section>
-          </div>
         </div>
       </div>
+      <footer class="statusbar">
+        <span id="portNote" class="sb-note">正在找电脑上的 USB 端口…</span>
+        <span class="sb-item"><small>记录</small><strong id="run">—</strong></span>
+        <span class="sb-item"><small id="countsLabel">检查通过 / 没通过</small><strong id="counts">0 / 0</strong></span>
+        <span class="sb-item"><small>收 / 发（字节）</small><strong id="bytes">0 / 0</strong></span>
+        <span class="sb-item"><small>任务</small><strong id="job">没有任务</strong></span>
+        <span id="badge" role="status" title="只在这台电脑上运行 · 127.0.0.1">正在启动…</span>
+      </footer>
     </main>
     <dialog id="dialog" aria-labelledby="dialogTitle">
       <form method="dialog" class="dialog-head">

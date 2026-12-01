@@ -7,7 +7,7 @@ const replayPanel = (() => {
   const KEEP_CHECKPOINTS = 12;
   panel.innerHTML = `
     <div class="section-title"><i class="ico clock-counter-clockwise" aria-hidden="true"></i><h2>回看记录</h2></div>
-    <p class="explain"><b>这是什么：</b>像看录像一样，按时间顺序重放以前某次记录里板子说过的话，方便找出问题是什么时候、在哪一步出现的。只读电脑上存的记录，不碰板子。</p>
+    <details class="explain"><summary>这页怎么用</summary><p>像看录像一样，按时间顺序重放以前某次记录里板子说过的话，方便找出问题是什么时候、在哪一步出现的。只读电脑上存的记录，不碰板子。</p></details>
     <div class="rp-toolbar"><label>哪次记录<select id="rpRun"></select></label>
       <button id="rpReload">载入最新内容</button><button id="rpVcd" title="生成 VCD 文件，可以用 GTKWave 打开看按键的高低电平">导出按键波形</button></div>
     <p id="rpNotice" role="status"></p>
@@ -306,12 +306,12 @@ const replayPanel = (() => {
         : 1;
       ctx.fillStyle =
         issues[i] === 2
-          ? "#ff8e82"
+          ? "#ef4444"
           : issues[i] === 1
-            ? "#ffcf79"
+            ? "#f59e0b"
             : counts[i]
-              ? "#86c8ff"
-              : "#526277";
+              ? "#a3a3a3"
+              : "#262626";
       ctx.fillRect(
         (i * width) / bins,
         height - h,

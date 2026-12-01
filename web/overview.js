@@ -2,32 +2,24 @@
 
 const renderOverview = (() => {
   const panel = $("overview");
-  panel.innerHTML = `
-    <div class="ov-bar">
-      <div class="ov-tabs" role="group" aria-label="监控视图"><button id="ovBoardTab" aria-pressed="true">板子总览</button><button id="ovPowerTab" aria-pressed="false">电源</button><button id="ovRuntimeTab" aria-pressed="false">运行情况</button></div>
-      <div class="ov-actions"><span id="ovStatus" class="ov-status"></span><button id="ovConnect">去连接板子</button></div>
-    </div>
-    <div id="ovBoard">
-      <section class="ov-card ov-identity" aria-labelledby="ovIdentityLabel">
-        <h3 id="ovIdentityLabel">设备配置</h3>
-        <div class="ov-device-heading">
-          <div role="status"><span>板型</span><strong id="ovModel"></strong><p id="ovModelReason"></p></div>
-          <button type="button" id="ovModelLog" class="text-link ov-evidence" hidden></button>
-        </div>
-        <dl id="ovDeviceFacts" class="ov-device-grid"></dl>
-        <section aria-labelledby="ovInventoryLabel">
-          <h4 id="ovInventoryLabel">外设配置</h4>
-          <p id="ovInventoryEmpty">未知 · 还没有收到设备配置清单</p>
-          <dl id="ovInventory" class="ov-device-grid" hidden></dl>
-        </section>
-      </section>
-      <div id="ovStats" class="ov-grid"></div>
-      <div class="ov-details">
-        <section class="ov-card"><h3>清单里有多少部件报告了</h3><div id="ovCoverage" class="ov-ring"><strong></strong></div><dl id="ovBoardInfo" class="ov-list"></dl></section>
-        <section class="ov-card"><div class="ov-head"><h3>部件状态</h3><select id="ovFilter" aria-label="只看哪些部件"><option value="all">全部部件</option><option value="reported">有报告的</option><option value="issue">有问题的</option></select></div><div id="ovParts" class="ov-parts"></div></section>
+  $("monitorIdentity").innerHTML = `
+    <section class="ov-identity" aria-label="设备配置">
+      <div class="ov-device-heading">
+        <div role="status"><span>板型</span><strong id="ovModel"></strong></div>
+        <button type="button" id="ovModelLog" class="text-link ov-evidence" hidden></button>
       </div>
+      <p id="ovModelReason"></p>
+      <dl id="ovDeviceFacts" class="ov-device-grid"></dl>
+      <p id="ovUnknown" class="ov-unknown"></p>
+      <h4 id="ovInventoryEmpty">外设配置 · 还没有收到设备配置清单</h4>
+      <dl id="ovInventory" class="ov-device-grid" aria-label="外设配置" hidden></dl>
+    </section>`;
+  panel.innerHTML = `
+    <div class="section-title"><i class="ico sliders-horizontal" aria-hidden="true"></i><h2>运行与电源</h2></div>
+    <div class="ov-bar">
+      <div class="ov-tabs" role="group" aria-label="监控视图"><button id="ovRuntimeTab" aria-pressed="true">运行情况</button><button id="ovPowerTab" aria-pressed="false">电源</button></div>
     </div>
-    <div id="ovRuntime" hidden>
+    <div id="ovRuntime">
       <div id="ovRuntimeStats" class="ov-grid"></div>
       <div class="ov-details">
         <section class="ov-card"><h3>板子报告的数字</h3><dl id="ovRuntimeInfo" class="ov-list"></dl></section>
@@ -50,9 +42,8 @@ const renderOverview = (() => {
       <details class="ov-format"><summary>电源设备要怎么报告数据（给写固件的人看）</summary><p>电源页需要板子或网关每行输出一个 JSON，有哪些读数就填哪些字段。格式示例：</p>
         <pre>{"bb":1,"part":"power","status":"sample","value":{"battery_v":12.42,"battery_a":0.74,"pv_v":14.29,"load_w":0.6,"soc_pct":98,"cells_v":[4.14,4.14,4.14]}}</pre></details>
     </div>`;
-  let live = null, mode = "board", connection = "", points = [], loaded = 0;
-  let pending = null, boardKey = "", identityKey = "", readError = false;
-  const faults = new Set(["设备报错", "固件报错", "无应答"]);
+  let live = null, mode = "runtime", connection = "", points = [], loaded = 0;
+  let pending = null, identityKey = "", readError = false;
   const deviceFacts = [
     ["manufacturer", "品牌"], ["board_id", "板型 ID"], ["hardware_revision", "硬件版本"],
     ["chip", "主控"], ["bridge", "USB 转串口"], ["interface", "USB 串口"], ["firmware", "固件"],
@@ -87,6 +78,7 @@ const renderOverview = (() => {
   }
   function deviceFact(label, value, entry, detail = "") {
     const item = el("div"), data = el("dd");
+    if (!value) item.dataset.unknown = "";
     data.append(el("strong", value || "未知"));
     if (detail) data.append(el("span", detail));
     if (entry?.log_id) {
@@ -114,6 +106,7 @@ const renderOverview = (() => {
     else reason = "已收到设备数据，尚未读到可识别的板型声明。";
     const title = model?.value || (live?.connected ? "未知" : live ? "未连接" : "暂不可用");
     if (idx("Model").textContent !== title) idx("Model").textContent = title;
+    idx("Model").closest(".ov-identity").toggleAttribute("data-unknown", !model);
     if (idx("ModelReason").textContent !== reason) idx("ModelReason").textContent = reason;
     idx("ModelReason").hidden = !reason;
     const key = JSON.stringify([live?.run, live?.connection_id, fields, inventory]);
@@ -122,7 +115,11 @@ const renderOverview = (() => {
     const link = idx("ModelLog");
     link.hidden = !model?.log_id;
     if (!link.hidden) evidenceButton(link, model, "板型");
-    idx("DeviceFacts").replaceChildren(...deviceFacts.map(([field, label]) => deviceFact(label, fields[field]?.value, fields[field])));
+    idx("DeviceFacts").replaceChildren(...deviceFacts.filter(([field]) => fields[field])
+      .map(([field, label]) => deviceFact(label, fields[field].value, fields[field])));
+    const unknown = deviceFacts.filter(([field]) => !fields[field]).map(([, label]) => label);
+    idx("Unknown").textContent = unknown.length ? "未知 · " + unknown.join("、") : "";
+    idx("Unknown").hidden = !unknown.length;
     idx("InventoryEmpty").hidden = inventory.length > 0;
     idx("Inventory").hidden = inventory.length === 0;
     idx("Inventory").replaceChildren(...inventory.map(part => {
@@ -131,47 +128,6 @@ const renderOverview = (() => {
       const detail = [part.model && status, part.details].filter(Boolean).join(" · ");
       return deviceFact(part.name, value, part, detail);
     }));
-  }
-  function board() {
-    identity();
-    const rows = live?.components || [], connected = !!live?.connected;
-    const filter = idx("Filter").value;
-    const key = JSON.stringify([connection, connected, rows, filter, live?.profile, live?.rx, live?.tx]);
-    if (key === boardKey) return;
-    boardKey = key;
-    const seen = rows.filter(r => r.log_id);
-    const errors = rows.filter(r => faults.has(r.status)), expired = rows.filter(r => r.status === "上报超时");
-    const stats = [["有报告的部件", live ? seen.length : "—"], ["报错的部件", connected ? errors.length : "—"], ["很久没报的", connected ? expired.length : "—"]];
-    metrics("Stats", stats);
-    const expected = rows.filter(r => r.expected);
-    const reported = expected.filter(r => r.log_id).length;
-    const pct = expected.length ? Math.round(100 * reported / expected.length) : null;
-    ring("Coverage", pct, pct === null ? "—" : pct + "%");
-    list("BoardInfo", [["已报告 / 清单里的部件", expected.length ? reported + " / " + expected.length : "—"], ["测试清单", live?.profile || "—"],
-      ["接收 / 发送", live ? live.rx.toLocaleString() + " / " + live.tx.toLocaleString() + " B" : "—"]]);
-    const shown = rows.filter(r => filter === "all" || (filter === "reported" ? r.log_id : faults.has(r.status) || r.status === "上报超时"));
-    const area = idx("Parts");
-    const visible = new Set(shown.map(r => r.part));
-    for (const child of [...area.children]) if (!visible.has(child.dataset.part)) child.remove();
-    for (const r of shown) {
-      let item = area.querySelector('[data-part="' + r.part + '"]');
-      if (!item) {
-        item = el("button"); item.dataset.part = r.part;
-        item.append(el("strong", r.name), el("span"), el("small"));
-        item.onclick = () => {
-          document.querySelector('[data-tab="monitor"]').click();
-          componentNodes.get(r.part)?.b.click();
-        };
-        area.append(item);
-      }
-      item.children[0].textContent = r.model ? r.name + " · " + r.model : r.name;
-      item.disabled = !r.log_id;
-      item.children[1].textContent = plainStatus(r.status);
-      item.children[2].textContent = r.value || "—";
-      item.children[1].className = "part-state";
-      item.children[1].dataset.tone = faults.has(r.status) ? "fail" : r.status === "上报超时" ? "warn" : "neutral";
-    }
-    if (!shown.length) area.append(el("p", live ? "没有符合条件的部件。" : "正在启动…"));
   }
   function card(rail) {
     const box = el("section"); box.className = "ov-card";
@@ -300,30 +256,27 @@ const renderOverview = (() => {
     finally { if (pending === controller) {pending=null;if (!panel.hidden && mode==="power") power();} }
   }
   function draw() {
+    identity();
     if (panel.hidden) return;
-    const label = !live ? "软件后台没响应" : live.connected ? "已连上板子" : "还没连上板子";
-    idx("Status").textContent = live ? "记录 #"+live.run+" · "+label : label;
-    if (mode==="board") board();
-    else if (mode==="runtime") drawRuntime();
+    if (mode==="runtime") drawRuntime();
     else {power(); if (live?.connected) loadPower(live.components.find(r=>r.part==="power"));}
   }
   function select(next) {
     mode=next;
-    for (const [id,k] of [["Board","board"],["Power","power"],["Runtime","runtime"]]) {
+    for (const [id,k] of [["Power","power"],["Runtime","runtime"]]) {
       idx(id).hidden=next!==k;idx(id+"Tab").setAttribute("aria-pressed", String(next===k));
     }
     draw();
   }
-  idx("Connect").onclick=()=>{document.querySelector('[data-tab="monitor"]').click();$("transport").scrollIntoView({block:"center"});$("transport").focus();};
-  idx("BoardTab").onclick=()=>select("board");idx("PowerTab").onclick=()=>select("power");
+  idx("PowerTab").onclick=()=>select("power");
   idx("RuntimeTab").onclick=()=>select("runtime"); idx("RuntimeMetric").onchange=draw;
-  idx("Filter").onchange=draw;idx("Unit").onchange=draw;idx("Span").onchange=draw;
+  idx("Unit").onchange=draw;idx("Span").onchange=draw;
   new ResizeObserver(()=>{if (!panel.hidden && mode==="power") power();}).observe(idx("Trend"));
   return next => {
     live=next; runtime.update(next);
     const k=live ? live.run+"/"+live.connection_id : "";
     if (connection!==k) {
-      pending?.abort();pending=null;connection=k;points=[];loaded=0;readError=false;boardKey="";
+      pending?.abort();pending=null;connection=k;points=[];loaded=0;readError=false;
     }
     draw();
   };

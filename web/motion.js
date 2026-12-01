@@ -322,6 +322,8 @@ const motionView = (() => {
 
     const reading = motionReading(state);
     if (sampling) advanceMotionSampling(sampling, reading);
+    // Only boards that have reported a six-axis sensor get the level.
+    host.hidden = !state?.components?.some((c) => c.part === "imu" && c.log_id);
     if (host.closest(".tab")?.hidden) return;
     const angles = reading.gravity && motionAngles(reading.gravity, zero);
     const level = angles && angles.tilt <= 3;

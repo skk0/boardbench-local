@@ -27,10 +27,10 @@
   margin: 10px 0;
 }
 .rp-player {
-  border-radius: 12px;
-  padding: 18px 20px;
-  background: #202b39;
-  color: #edf5ff;
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  background: var(--log-bg);
+  border: 1px solid var(--line);
 }
 .rp-clock {
   justify-content: space-between;
@@ -38,13 +38,15 @@
   font-variant-numeric: tabular-nums;
 }
 #rpElapsed {
-  font: 600 clamp(28px, 4vw, 46px) / 1.15 var(--mono);
-  letter-spacing: -0.055em;
+  font: 600 clamp(30px, 3.8vw, 46px) / 1.1 var(--metric);
+  letter-spacing: 0.06em;
+  color: var(--active);
+  text-shadow: var(--num-glow);
 }
 #rpTime,
 .rp-axis {
   font: 12px var(--mono);
-  color: #d1dfed;
+  color: var(--sub);
 }
 .rp-track {
   margin-top: 16px;
@@ -60,7 +62,7 @@
   margin: 0;
   padding: 0;
   min-height: 18px;
-  accent-color: #85c9ff;
+  accent-color: var(--accent);
   cursor: pointer;
 }
 .rp-axis {
@@ -71,29 +73,16 @@
 }
 .rp-controls button,
 .rp-rate select {
-  min-height: 33px;
-  border-color: #596979;
-  color: #edf5ff;
-  background: #344252;
+  min-height: 32px;
 }
 .rp-controls .primary {
-  color: #0c273b;
-  background: #a0d5ff;
-  border-color: #a0d5ff;
   min-width: 65px;
-}
-.rp-controls button:hover,
-.rp-rate select:hover {
-  background: #415366;
-}
-.rp-controls .primary:hover {
-  background: #c1e4ff;
 }
 .rp-rate {
   display: flex;
   gap: 5px;
   align-items: center;
-  color: #d1dfed;
+  color: var(--sub);
 }
 .rp-rate select {
   width: auto;
@@ -152,10 +141,7 @@
   white-space: pre-wrap;
 }
 .rp-fault strong {
-  color: #a02b23;
-}
-:root[data-theme="dark"] .rp-fault strong {
-  color: #ff9388;
+  color: var(--fail);
 }
 @media (max-width: 760px) {
   .rp-columns {
@@ -170,8 +156,8 @@
   margin: 0 0 18px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
+  border-radius: var(--radius);
+  background: var(--soft);
 }
 .rp-issue-head {
   display: flex;
@@ -193,10 +179,7 @@
   background: var(--soft);
 }
 .rp-warn strong {
-  color: #7e4d00;
-}
-:root[data-theme="dark"] .rp-warn strong {
-  color: #ffce79;
+  color: var(--warn);
 }
 
 .rp-search {

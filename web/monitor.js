@@ -67,36 +67,21 @@ function renderComponents() {
     componentNodes.clear();
     $("componentRows").replaceChildren();
   }
-  const identity = state.device_identity || {};
-  const result = state.job === "识别主控" ? "正在读取 ESP ROM，日志监听暂时停用…" :
-    [state.chip_probe_status, state.connected ? "具体板型 · " + (identity.board?.value || "未知") : ""].filter(Boolean).join("　");
+  const result = state.job === "识别主控" ? "正在读取 ESP ROM，日志监听暂时停用…" : state.chip_probe_status;
   if ($("mcuResult").textContent !== result) $("mcuResult").textContent = result;
-  const identityBox = $("deviceIdentity");
-  const identityKey = JSON.stringify([scope, identity]);
-  if (identityBox.dataset.key !== identityKey) {
-    identityBox.dataset.key = identityKey;
-    identityBox.replaceChildren();
-    for (const [key, label] of [["board", "板型"], ["bridge", "USB 转串口"], ["interface", "USB 串口"], ["chip", "芯片"], ["firmware", "固件"], ["version", "固件版本"]]) {
-      const entry = identity[key];
-      if (!entry) continue;
-      const run = state.run;
-      const link = button(label + " · " + entry.value + " · L" + entry.log_id,
-        () => showEvidence({ run }, "L" + entry.log_id));
-      link.className = "text-link";
-      identityBox.append(link);
-    }
-    identityBox.hidden = !identityBox.childElementCount;
-  }
+  $("mcuResult").hidden = !result;
+  $("monitorEmpty").hidden = state.connected;
+  $("monitorIdentity").hidden = !state.connected;
   $("autoUsb").checked = state.auto_usb;
   const records = state.components;
   const seen = records.filter((x) => x.log_id).length;
-  $("emptyParts").hidden = records.length > 0 && (!$("onlyReported").checked || seen > 0);
+  $("emptyParts").hidden = !state.connected || (records.length > 0 && (!$("onlyReported").checked || seen > 0));
+  document.querySelector(".part-table table").hidden = !records.length;
   $("monitorInfo").textContent =
     "测试清单 · " + state.profile + " · " + seen + " 个部件有报告";
   $("monitorHelp").hidden = !(state.connected && seen);
   $("monitorHelp").textContent = "点部件名能看它的记录。";
-  if (!state.connected) $("emptyParts").textContent = "连上板子后，这里会显示各个部件的状态和最新读数。";
-  else if (!state.connection_rx) $("emptyParts").textContent = "已连接 " + state.port + "，本次接收 0 字节。正在等设备输出日志。";
+  if (!state.connection_rx) $("emptyParts").textContent = "已连接 " + state.port + "，本次接收 0 字节。正在等设备输出日志。";
   else $("emptyParts").textContent = "本次已收到设备数据，尚无可识别的部件报告。";
   for (const r of records) {
     let node = componentNodes.get(r.part);

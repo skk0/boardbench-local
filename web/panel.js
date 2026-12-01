@@ -14,7 +14,14 @@ let token,
   timer,
   testKey = "",
   logKey = "",
+  logLast = 0,
+  logRun = null,
+  logBuffer = [],
+  plotKey = "",
+  appVersion = "",
   busy = false;
+// Lines kept on the page. The whole run stays in the database for replay and export.
+const LOG_KEEP = 3000;
 function notice(message) {
   if ($("dialog").open) {
     $("dialogFeedback").textContent = message;
@@ -85,6 +92,7 @@ function modal(title) {
 async function setup() {
   const d = await get("/api/setup");
   token = d.token;
+  appVersion = d.version || "";
   window.showDesktopUpdate?.(d.desktop_update);
   suitePlans = d.plans;
   const selected = $("profile").value;
@@ -117,7 +125,6 @@ function buttons() {
   const validNumber = input.value !== "" && input.validity.valid &&
     Number.isInteger(input.valueAsNumber);
   const ready = validNumber && (net ? Boolean($("host").value.trim()) : port);
-  $("linkTitle").textContent = connected ? state.port : "连接板子";
   $("linkState").textContent = connected
     ? mode === "UDP"
       ? "已设置好板子的地址"
@@ -236,87 +243,93 @@ function tests() {
   $("suite").textContent = state.profile + " · " + state.tests.length + " 项";
 }
 function currentLogs() {
-  return selectedPart ? partLogs : state?.logs || [];
+  return selectedPart ? partLogs : logBuffer;
 }
 function setLogFollow(follow) {
   frozenLogs = follow ? null : currentLogs().slice();
-  $("pause").textContent = follow ? "停在这里" : "回到最新";
   $("pause").setAttribute("aria-pressed", String(!follow));
   updateLogCount();
 }
 function updateLogCount() {
-  const count = $("stream").childElementCount && $("stream").firstElementChild.matches(".line")
-    ? $("stream").childElementCount : 0;
-  $("logCount").textContent = "显示 " + count + " 条 · " +
-    (frozenLogs ? "画面停住了，后台还在记录" : "自动滚到最新");
+  const stream = $("stream");
+  const count = stream.firstElementChild?.matches(".line") ? stream.childElementCount : 0;
+  const held = frozenLogs?.at(-1)?.id || 0;
+  const missed = frozenLogs ? currentLogs().filter((r) => r.id > held).length : 0;
+  $("logCount").textContent = count + " 条" + (frozenLogs ? " · 已停住" : "");
+  $("pause").textContent = !frozenLogs ? "停在这里" : missed ? "回到最新 · +" + missed : "回到最新";
+}
+const stripAnsi = (text) => text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+function deviceLevel(r) {
+  if (r.level !== "RX") return "";
+  const text = stripAnsi(r.message).trimStart();
+  // Same two patterns as boardbench/reports/replay.py.
+  if (/^(?:E\s*\(\d+\)|(?:\[\s*\d+\])?\[E\]|(?:\[[\d:.,]+\]\s*)?<err>|ERR(?:OR)?\b|panic\b|Guru Meditation|abort\(\) was called|assert(?:ion)? failed|Backtrace:|Traceback \(most recent call last\)|Brownout detector)/i.test(text))
+    return "ERROR";
+  if (/^(?:W\s*\(\d+\)|(?:\[\s*\d+\])?\[W\]|(?:\[[\d:.,]+\]\s*)?<wrn>|WARN(?:ING)?\b)/i.test(text)) return "WARN";
+  return "";
+}
+function logLine(r, hex) {
+  const line = el("div");
+  line.className = "line";
+  const shown = deviceLevel(r) || r.level;
+  line.dataset.level = shown;
+  const time = el("time", fmtTime(r.at));
+  time.title = r.at;
+  const tag = el("span", r.level);
+  tag.className = "tag " + shown;
+  const msg = el("span");
+  msg.className = "msg";
+  // Every RX/TX line comes from the same port; only software lines say where they are from.
+  if (r.level !== "RX" && r.level !== "TX") {
+    const source = el("span", r.source + " │ ");
+    source.className = "src";
+    msg.append(source);
+  }
+  const ref = r.source === "设备识别" && r.message.match(/ · 原文 (L[0-9]+)$/);
+  if (ref) {
+    const run = state.run;
+    const link = button("原文 " + ref[1], () => showEvidence({ run }, ref[1]));
+    link.className = "text-link";
+    msg.append(r.message.slice(0, ref.index) + " · ", link);
+  } else msg.append(hex && r.raw ? r.raw : stripAnsi(r.message));
+  line.append(time, tag, msg);
+  return line;
 }
 function logs(force = false) {
-  if (!state || (frozenLogs && !force)) return;
+  if (!state) return;
+  if (frozenLogs && !force) return updateLogCount();
   const query = $("search").value.toLowerCase(),
     level = $("level").value,
     hex = $("hex").checked;
   const records = frozenLogs || currentLogs();
-  const key = [
-    state.run,
-    selectedPart,
-    records.at(-1)?.id,
-    query,
-    level,
-    hex,
-  ].join("/");
-  if (key === logKey && !force) return;
-  logKey = key;
-  const deviceLevel = (r) => {
-    if (r.level !== "RX") return "";
-    const text = r.message.replace(/\x1b\[[0-9;]*m/g, "").trimStart();
-    if (/^(?:E\s*\(\d+\)|ERR(?:OR)?\b|panic\b|Guru Meditation)/i.test(text))
-      return "ERROR";
-    if (/^(?:W\s*\(\d+\)|WARN(?:ING)?\b)/i.test(text)) return "WARN";
-    return "";
-  };
-  const lines = records.filter(
-    (r) =>
-      (!level || r.level === level || deviceLevel(r) === level) &&
-      [r.message, r.source, r.at, fmtTime(r.at), r.raw].some((s) =>
-        s.toLowerCase().includes(query),
-      ),
-  );
-  const previousTop = $("stream").scrollTop;
-  $("stream").replaceChildren(
-    ...lines.map((r) => {
-      const line = el("div");
-      line.className = "line";
-      const time = el("time", fmtTime(r.at));
-      time.title = r.at;
-      const tag = el("span", r.level);
-      tag.className = "tag " + (deviceLevel(r) || r.level);
-      const msg = el(
-        "span",
-        r.source +
-          (deviceLevel(r) ? " " + deviceLevel(r) : "") +
-          " │ " +
-          (hex && r.raw ? r.raw : r.message),
-      );
-      msg.className = "msg";
-      const ref = r.source === "设备识别" && r.message.match(/ · 原文 (L[0-9]+)$/);
-      if (ref) {
-        const run = state.run;
-        msg.textContent = r.source + " │ " + r.message.slice(0, ref.index) + " · ";
-        const link = button("原文 " + ref[1], () => showEvidence({ run }, ref[1]));
-        link.className = "text-link";
-        msg.append(link);
-      }
-      line.append(time, tag, msg);
-      return line;
-    }),
-  );
-  $("clearLogFilters").hidden = !query && !level;
-  if (!lines.length) {
-    const message = query || level ? "没有符合条件的记录。"
-      : selectedPart ? "这个部件还没有报告过。" : "还没有记录。连上板子后，板子输出的内容会出现在这里。";
-    $("stream").append(el("p", message));
+  const last = records.at(-1)?.id || 0;
+  const key = [state.run, selectedPart, query, level, hex].join("/");
+  if (key === logKey && last === logLast && !force) return;
+  const stream = $("stream");
+  const matches = (r) =>
+    (!level || r.level === level || deviceLevel(r) === level) &&
+    (!query ||
+      [r.message, r.source, r.at, fmtTime(r.at), r.raw].some((t) => t.toLowerCase().includes(query)));
+  // Same view, newer lines: append them, so a text selection and the scroll position survive.
+  const append = !force && key === logKey && !selectedPart && last > logLast &&
+    stream.firstElementChild?.matches(".line");
+  const previousTop = stream.scrollTop;
+  if (append) {
+    stream.append(...records.filter((r) => r.id > logLast && matches(r)).map((r) => logLine(r, hex)));
+    while (stream.childElementCount > LOG_KEEP) stream.firstElementChild.remove();
+  } else {
+    const lines = records.filter(matches);
+    stream.replaceChildren(...lines.map((r) => logLine(r, hex)));
+    if (!lines.length) {
+      const message = query || level ? "没有符合条件的记录。"
+        : selectedPart ? "这个部件还没有报告过。" : "还没有记录。连上板子后，板子输出的内容会出现在这里。";
+      stream.append(el("p", message));
+    }
   }
-  $("stream").scrollTop = frozenLogs ? previousTop : $("stream").scrollHeight;
+  logKey = key;
+  logLast = last;
+  $("clearLogFilters").hidden = !query && !level;
+  stream.scrollTop = frozenLogs ? previousTop : stream.scrollHeight;
   updateLogCount();
 }
 function numeric(line) {
@@ -346,15 +359,24 @@ function numeric(line) {
 }
 function plots() {
   if ($("signal").hidden) return;
-  const channels = new Map();
-  for (const r of state.logs.filter((r) => r.level === "RX"))
-    for (const [k, v] of numeric(r.message)) {
-      if (!channels.has(k) && channels.size < 16) channels.set(k, []);
-      channels.get(k)?.push(v);
-    }
+  const look = document.documentElement.dataset;
+  const key = [state.run, logBuffer.at(-1)?.id, look.theme].join("/");
+  if (key === plotKey) return;
+  plotKey = key;
+  const seen = new Map();
+  for (const r of logBuffer)
+    if (r.level === "RX")
+      for (const [k, v] of numeric(stripAnsi(r.message))) {
+        if (!seen.has(k) && seen.size < 64) seen.set(k, []);
+        seen.get(k)?.push(v);
+      }
+  // Boot logs are full of one-off "key = 3"; keep what repeats, busiest first.
+  const channels = [...seen].filter(([, vs]) => vs.length > 1)
+    .sort((a, b) => b[1].length - a[1].length).slice(0, 16);
   $("charts").replaceChildren();
-  if (!channels.size)
-    $("charts").append(el("p", '还没有能画的数字。板子输出像 {"x":1.2,"y":3.4} 这样的行，就会出现曲线。'));
+  if (!channels.length)
+    $("charts").append(el("p", '还没有能画的数字。板子连续输出像 {"x":1.2,"y":3.4} 这样的行，就会出现曲线。'));
+  const colour = getComputedStyle(document.documentElement).getPropertyValue("--accent");
   for (const [k, vs] of channels) {
     const box = el("div");
     box.className = "plot";
@@ -370,8 +392,7 @@ function plots() {
     box.append(c);
     $("charts").append(box);
     const ctx = c.getContext("2d");
-    ctx.strokeStyle =
-      document.documentElement.dataset.theme === "dark" ? "#78baff" : "#0866bb";
+    ctx.strokeStyle = ctx.fillStyle = colour;
     ctx.lineWidth = 2;
     ctx.beginPath();
     vs.forEach((v, i) => {
@@ -388,19 +409,26 @@ function plots() {
 }
 async function refresh() {
   const sequence = ++refreshSequence;
-  const next = await get("/api/state");
+  const next = await get("/api/state?after=" + (logBuffer.at(-1)?.id || 0));
   if (sequence < appliedSequence) return;
   appliedSequence = sequence;
   const changed = state?.run !== next.run;
+  if (next.run !== logRun) {
+    logRun = next.run;
+    logBuffer = [];
+  }
+  const newest = logBuffer.at(-1)?.id || 0;
+  for (const row of next.logs) if (row.id > newest) logBuffer.push(row);
+  if (logBuffer.length > LOG_KEEP) logBuffer.splice(0, logBuffer.length - LOG_KEEP);
+  next.logs = logBuffer;
   state = next;
   document.dispatchEvent(new CustomEvent("boardbench:usb-screen", {detail:state}));
   if (changed) {
     $("profile").value = state.profile;
     setLogFollow(true);
   }
-  $("badge").textContent = state.connected
-    ? "● 监视端口已连接"
-    : "○ 监视端口未连接";
+  $("badge").textContent = "BoardBench " + appVersion;
+  $("badge").classList.remove("down");
   $("run").textContent = "#" + state.run;
   renderCounts();
   $("bytes").textContent =
@@ -523,13 +551,31 @@ bind("backup", () => {
 });
 bind("all", () => act("cases", { all: true }));
 bind("stop", () => act("stop"));
-bind("send", () =>
-  act("send", {
-    text: $("sendText").value,
+const sent = [];
+let sentAt = 0;
+bind("send", async () => {
+  const text = $("sendText").value;
+  await act("send", {
+    text,
     hex: $("encoding").value === "HEX",
     ending: $("ending").value,
-  }),
-);
+  });
+  if (sent.at(-1) !== text) sent.push(text);
+  sentAt = sent.length;
+  $("sendText").select();
+});
+$("sendText").addEventListener("keydown", (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
+  const box = e.target;
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    if (!$("send").disabled) $("send").click();
+  } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && sent.length && !box.value.includes("\n")) {
+    e.preventDefault();
+    sentAt = Math.max(0, Math.min(sent.length, sentAt + (e.key === "ArrowUp" ? -1 : 1)));
+    box.value = sent[sentAt] ?? "";
+  }
+});
 bind("note", async () => {
   await act("note", { text: $("noteText").value });
   $("noteText").value = "";
@@ -565,12 +611,30 @@ bind("pause", () => {
   setLogFollow(Boolean(frozenLogs));
   if (!frozenLogs) logs(true);
 });
-$("stream").addEventListener("scroll", () => {
+// Follow mode stops only when the user scrolls up or selects text. Layout changes (a tab
+// coming back, the window resizing, new lines landing) also fire scroll events and must not.
+(() => {
   const stream = $("stream");
-  if (!frozenLogs && stream.clientHeight && stream.scrollHeight - stream.clientHeight - stream.scrollTop > 12) {
-    setLogFollow(false);
-  }
-});
+  let touched = 0;
+  const touch = (e) => {
+    if (e.type !== "pointermove" || e.buttons) touched = performance.now();
+  };
+  for (const type of ["wheel", "touchmove", "keydown", "pointerdown", "pointermove"])
+    stream.addEventListener(type, touch, { passive: true });
+  stream.addEventListener("scroll", () => {
+    if (frozenLogs || performance.now() - touched > 1000) return;
+    if (stream.scrollHeight - stream.clientHeight - stream.scrollTop > 12) setLogFollow(false);
+  });
+  document.addEventListener("selectionchange", () => {
+    const picked = getSelection();
+    if (!frozenLogs && !picked.isCollapsed && stream.contains(picked.anchorNode)) setLogFollow(false);
+  });
+  document.addEventListener("boardbench:tab", () =>
+    requestAnimationFrame(() => {
+      if (!frozenLogs) stream.scrollTop = stream.scrollHeight;
+    }),
+  );
+})();
 bind("clearLogFilters", () => {
   $("search").value = $("level").value = "";
   logs(true);
@@ -630,13 +694,11 @@ for (const b of tabButtons)
       clearPart();
       logs(true);
     }
-    $("crumb").textContent = b.textContent.trim();
     for (const n of tabButtons) {
       if (n === b) n.setAttribute("aria-current", "page");
       else n.removeAttribute("aria-current");
       n.classList.toggle("active", n === b);
     }
-    if ($("moreTools").contains(b)) $("moreTools").open = true;
     document
       .querySelectorAll(".tab")
       .forEach((n) => (n.hidden = n.id !== b.dataset.tab));
@@ -660,21 +722,55 @@ for (const b of document.querySelectorAll("[data-go]"))
     }
     if (b.dataset.focus) $(b.dataset.focus).focus();
   };
-$("workdate").textContent = new Intl.DateTimeFormat("zh-CN", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  weekday: "short",
-}).format(new Date());
-const storedTheme = localStorage.getItem("boardbench.theme");
-document.documentElement.dataset.theme = storedTheme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+// Drag the divider to trade checklist width for log width; double-click restores the default.
+(() => {
+  const grid = $("workGrid"), bar = $("splitter");
+  const apply = (px) => {
+    const width = Math.round(Math.max(320, px));
+    grid.style.setProperty("--split", width + "px");
+    localStorage.setItem("boardbench.split", width);
+  };
+  const saved = Number(localStorage.getItem("boardbench.split"));
+  if (saved) grid.style.setProperty("--split", saved + "px");
+  bar.onpointerdown = (e) => {
+    bar.setPointerCapture(e.pointerId);
+    bar.classList.add("dragging");
+    const left = $("testMainPanel").getBoundingClientRect().left;
+    bar.onpointermove = (move) => apply(move.clientX - left);
+  };
+  bar.onpointerup = bar.onpointercancel = () => {
+    bar.onpointermove = null;
+    bar.classList.remove("dragging");
+  };
+  bar.onkeydown = (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    apply($("testMainPanel").getBoundingClientRect().width + (e.key === "ArrowLeft" ? -24 : 24));
+  };
+  bar.ondblclick = () => {
+    grid.style.removeProperty("--split");
+    localStorage.removeItem("boardbench.split");
+  };
+})();
+// The "how to read this page" notes open and close together, and stay the way you left them.
+function showHints(open) {
+  for (const hint of document.querySelectorAll(".explain")) hint.open = open;
+}
+document.addEventListener("toggle", (e) => {
+  if (!e.target.matches?.(".explain")) return;
+  localStorage.setItem("boardbench.hints", e.target.open ? "on" : "off");
+  showHints(e.target.open);
+}, true);
+document.documentElement.dataset.theme = localStorage.getItem("boardbench.mode") || "light";
+
 bind("theme", () => {
   const theme =
     document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = theme;
-  localStorage.setItem("boardbench.theme", theme);
+  localStorage.setItem("boardbench.mode", theme);
+  if (state) plots();
 });
 document.addEventListener("DOMContentLoaded", async () => {
+  showHints(localStorage.getItem("boardbench.hints") === "on");
   try {
     await setup();
     await ports();
@@ -690,11 +786,12 @@ document.addEventListener("DOMContentLoaded", async () => {
       await refresh();
     } catch {
       $("badge").textContent = "软件后台没响应";
+      $("badge").classList.add("down");
       renderMotion(null);
       renderOverview(null);
       if (!$("hardware").hidden) smartUnavailable("软件后台没响应，恢复后会接着检查。");
     } finally {
       busy = false;
     }
-  }, 900);
+  }, 500);
 });

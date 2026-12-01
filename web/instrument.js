@@ -40,7 +40,7 @@ function drawInstrument(connected, transport) {
     );
     path([a, b, c, d], top, edge);
   }
-  body(0, 0, 202, 108, 0, 5, "#264d53", "#10272a", "#78a59e");
+  body(0, 0, 202, 108, 0, 5, "#d4d4d4", "#737373", "#f5f5f5");
   // Parallel gold traces and vias on the edge of the board.
   for (let i = 0; i < 8; i++) {
     path(
@@ -51,7 +51,7 @@ function drawInstrument(connected, transport) {
         [45 + i * 2, 24 + i * 5],
       ].map((p) => point(...p, 1)),
       null,
-      "#669992",
+      "#a3a3a3",
     );
   }
   for (const x of [7, 194])
@@ -61,7 +61,7 @@ function drawInstrument(connected, transport) {
       g.beginPath();
       g.ellipse(cx, cy, 3.8, 2.5, -0.2, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = "#122b2e";
+      g.fillStyle = "#8a8a8a";
       g.beginPath();
       g.ellipse(cx, cy, 1.8, 1.1, -0.2, 0, Math.PI * 2);
       g.fill();
@@ -69,7 +69,7 @@ function drawInstrument(connected, transport) {
   for (let x = 20; x < 183; x += 8)
     for (const y of [4, 99])
       body(x, y, 4.2, 5, 1, 0.6, "#d4ac66", "#816940", null);
-  body(42, 17, 106, 68, 6, 6, "#202b31", "#0d1519", "#9ea6a2");
+  body(42, 17, 106, 68, 6, 6, "#171717", "#0a0a0a", "#525252");
   body(
     48,
     23,
@@ -77,9 +77,9 @@ function drawInstrument(connected, transport) {
     54,
     6.5,
     0.5,
-    connected ? "#263e42" : "#1a2e35",
-    "#101f25",
-    "#385258",
+    connected ? "#262626" : "#1c1c1c",
+    "#0a0a0a",
+    "#404040",
   );
   // Subtle glass reflection on the display.
   path(
@@ -95,17 +95,17 @@ function drawInstrument(connected, transport) {
   const [sx, sy] = point(66, 46, 7);
   g.save();
   g.transform(0.97, -0.16, -0.58, 0.66, sx, sy);
-  g.fillStyle = connected ? "#78e6b8" : "#8eaaa9";
+  g.fillStyle = connected ? "#fafafa" : "#a3a3a3";
   g.font = "bold 8px monospace";
   g.fillText(connected ? transport + " LINK" : "STANDBY", 0, 0);
   g.restore();
-  body(157, 24, 26, 40, 4, 4, "#182226", "#10191c", "#748685");
+  body(157, 24, 26, 40, 4, 4, "#262626", "#171717", "#737373");
   for (let i = 0; i < 8; i++)
     for (const xx of [153, 184])
       body(xx, 26 + i * 4.5, 4, 1.7, 1, 0.5, "#ccd2c7", "#79817b", null);
   for (let i = 0; i < 3; i++) {
     body(44 + i * 27, 86, 16, 8, 4, 3, "#b4bdb7", "#555f60", "#b0bdb6");
-    body(48 + i * 27, 87, 8, 5, 6, 2, "#333d3c", "#1d2727", null);
+    body(48 + i * 27, 87, 8, 5, 6, 2, "#404040", "#262626", null);
   }
   for (let i = 0; i < 8; i++)
     body(
@@ -121,7 +121,7 @@ function drawInstrument(connected, transport) {
     );
   body(-6, 57, 22, 20, 7, 7, "#c0c9c5", "#727f81", "#d0d5cb");
   const [lx, ly] = point(23, 80, 2);
-  g.fillStyle = connected ? "#72e4a8" : "#f1a653";
+  g.fillStyle = connected ? "#fafafa" : "#ef4444";
   g.beginPath();
   g.arc(lx, ly, 2.1, 0, Math.PI * 2);
   g.fill();
