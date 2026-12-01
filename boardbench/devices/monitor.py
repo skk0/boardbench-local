@@ -272,7 +272,7 @@ class Components:
                 self.identity["chip"] = dict(value=chip[1], source="主控遥测", log_id=log_id)
                 notices.append(f"主控 · {chip[1]}（主控遥测）")
         if part not in self.last and len(self.last) >= 128:
-            return
+            return reboot
         now = time.monotonic()
         previous = self.last.get(part, {})
         if model and (model != previous.get("model") or (state == "固件声明未安装") != (previous.get("status") == "固件声明未安装")):

@@ -431,6 +431,19 @@ def assess(fw, board, factory_reset=False):
     except FirmwareError as exc:
         add("image", "block", "文件是否完好", str(exc))
         return plan
+    if fw["kind"] != "app" and not boot:
+        # A package merged for another family puts its bootloader elsewhere; the app's chip id
+        # can still match, and the board would then find no bootloader where its ROM looks.
+        for other in {0x0, 0x1000, 0x2000} - {boot_offset}:
+            try:
+                misplaced = esp_image(slice_at(regions, other))
+            except FirmwareError:
+                misplaced = None
+            if misplaced and not misplaced["app"]:
+                add("image", "block", "文件是否完好",
+                    f"固件把引导程序放在 {hexaddr(other)}，{board['chip']} 要求放在 {hexaddr(boot_offset)}。"
+                    "这是给别的芯片系列打的包，刷了开不了机。")
+                return plan
     apps = [i for i in images if i[3]]
     if not apps:
         add("image", "block", "文件是否完好", "文件里没找到可以开机的应用程序。")

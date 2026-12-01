@@ -19,18 +19,27 @@ SYSTEM = """你是板卡测试工程师，用简洁中文解释本次测试。�
 返回 JSON 对象 {"findings":[{"kind":"观察|推测|待确认","text":"结论","refs":["L123"]}],"next":["验证步骤"]}。
 每条结论使用输入中真实的日志 L 编号或结果 R 编号。证据不足时明确说明。
 禁止输出或要求密钥，禁止建议直接擦除或烧录作为首个诊断步骤。"""
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+# An unquoted value runs to the end of the clause, so "ssid: My Home WiFi" goes as a whole.
 SECRET_FIELD = re.compile(
-    r"""(?ix)(["']?(?:api[_-]?key|authorization|access[_-]?token|refresh[_-]?token|token|password|passwd|psk|ssid|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:Bearer\s+)?[^\s,;}]+)"""
+    r"""(?ix)(["']?(?:api[_-]?key|authorization|access[_-]?token|refresh[_-]?token|token|password|passwd|psk|ssid|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^,;}\r\n]+)"""
 )
-KEY = re.compile(r"(?i)\b(?:sk-[a-z0-9_-]{8,}|bearer\s+[a-z0-9._~+/=-]+)")
-MAC = re.compile(r"(?i)\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b")
+# Wi-Fi credentials passed as arguments: AT+CWJAP="ssid","pass", wifi.connect('ssid','pass'), WiFi.begin(...)
+WIFI_ARGS = re.compile(
+    r"""(?ix)((?:AT\+CW[JS]AP(?:_CUR|_DEF)?\s*=|\.connect\s*\(|WiFi\.begin\s*\()\s*)(["'])[^"']*\2(\s*,\s*)(["'])[^"']*\4"""
+)
+KEY = re.compile(r"(?i)\b(?:sk-[a-z0-9_-]{8,}|(?:bearer|basic)\s+[a-z0-9._~+/=-]{8,})")
+MAC = re.compile(r"(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b")
 UUID = re.compile(r"(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b")
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
-IP = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+# Four dotted numbers after "version" are a version, not an address.
+IP = re.compile(r"(?i)(?<!version:)(?<!version )(?<!version=)(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}\b")
+# Whatever follows an identifier key goes, even when it does not look like an id: a harmless
+# line such as "USB Serial: ready" loses a word, but no identifier slips through.
 IDENT = re.compile(
-    r"""(?ix)(["']?(?:serial(?:_number)?|device[-_]id|client[-_]id|uuid)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^,;\s}]+)"""
+    r"""(?ix)(["']?\b(?:serial(?:_number)?|device[-_]id|client[-_]id|uuid|imei|imsi|iccid|uid(?:_ok)?)["']?\s*(?:[:=]\s*|\s+b?(?=["'])))(?:"[^"]*"|'[^']*'|[^,;\s}]+)"""
 )
-URL = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
+URL = re.compile(r"(?:https?|wss?|mqtts?|ftp|rtsp)://[^\s\"'<>]+", re.IGNORECASE)
 # Plain http is only for local model servers; anything else must use https.
 PRIVATE_NETS = [
     ipaddress.ip_network(n)
@@ -40,7 +49,8 @@ PRIVATE_NETS = [
 
 def scrub(text):
     """The one redaction used for the AI snapshot, the preview and fault packs."""
-    text = KEY.sub("[已遮盖]", str(text))
+    text = KEY.sub("[已遮盖]", ANSI.sub("", str(text)))
+    text = WIFI_ARGS.sub(r"\1\2[已遮盖]\2\3\4[已遮盖]\4", text)
     text = MAC.sub("[设备标识]", SECRET_FIELD.sub(r"\1[已遮盖]", text))
     text = IDENT.sub(r"\1[标识]", text)
     text = URL.sub("[网址]", UUID.sub("[标识]", text))

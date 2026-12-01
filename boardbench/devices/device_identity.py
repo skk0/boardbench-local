@@ -2,7 +2,10 @@
 
 import re
 
-ROM = re.compile(r"ESP-ROM:esp32(s3|c3|c6)(?:-api[0-9]+)?-[0-9]{8}")
+# The first thing an ESP prints after any reset. A crash usually cuts the previous line
+# short, so the banner is accepted at the end of a line, not only as a whole line.
+ROM = re.compile(r"(?:^|(?<=[^'\"(]))ESP-ROM:(esp32(?:s2|s3|c3|c5|c6|c61|h2|p4)|esp8684)(?:-[a-z0-9]+)*-[0-9]{8}$")
+ROM_CLASSIC = re.compile(r"ets [A-Z][a-z]{2} [ 0-9][0-9] 20[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}")
 PYTHON = re.compile(
     r"(?P<runtime>MicroPython(?: \(with v2\.0 preview\))?|Adafruit CircuitPython) "
     r"(?P<version>v?[0-9][0-9A-Za-z.+_-]{0,63}) on [0-9]{4}-[0-9]{2}-[0-9]{2}; "
@@ -26,9 +29,11 @@ def identify(line):
     line = COLOR.sub("", line).strip()
     if not line.isprintable():
         return None
-    rom = ROM.fullmatch(line)
+    rom = ROM.search(line)
     if rom:
-        return "ROM 启动标识", {"chip": "ESP32-" + rom[1].upper()}
+        return "ROM 启动标识", {"chip": "ESP32-C2" if rom[1] == "esp8684" else "ESP32-" + rom[1][5:].upper()}
+    if ROM_CLASSIC.fullmatch(line):
+        return "ROM 启动标识", {"chip": "ESP32"}
     banner = PYTHON.fullmatch(line)
     if banner:
         return "解释器启动标识", {

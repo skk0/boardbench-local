@@ -202,9 +202,11 @@ def read_pack(bench, pack):
                     else f"来源行 {origin}"
                 )
 
-            return re.sub(r"(?<![A-Za-z0-9])L(\d+)", replace, text)
+            return re.sub(r"(?<![A-Za-z0-9])L(\d+)(?![A-Za-z0-9_])", replace, text)
 
-        for original, _, _, _, message in events:
+        for original, _, level, _, message in events:
+            if level in ("RX", "TX"):
+                continue
             remapped = source_refs(message)
             if remapped != message:
                 bench.db.execute(

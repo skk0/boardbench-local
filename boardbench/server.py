@@ -118,9 +118,12 @@ def make_app(directory, monitor_usb=True, close_window=None, port=8765):
         results = bench.rows(
             "SELECT name,state,detail,at FROM results WHERE run=?", (bench.run,)
         )
+        # ?after=<log id> returns only newer lines, so the page appends instead of redrawing.
+        # ponytail: incremental polling; switch to SSE if sub-200 ms latency ever matters.
+        after = req.query.get("after")
         logs = bench.rows(
-            "SELECT * FROM (SELECT * FROM logs WHERE run=? ORDER BY id DESC LIMIT 350) ORDER BY id",
-            (bench.run,),
+            "SELECT * FROM (SELECT * FROM logs WHERE run=? AND id>? ORDER BY id DESC LIMIT ?) ORDER BY id",
+            (bench.run, int(after or 0), 350 if after is None else 1000),
         )
         return web.json_response(
             dict(
@@ -400,6 +403,11 @@ def make_app(directory, monitor_usb=True, close_window=None, port=8765):
                 bench.connect(d["port"], int(d["baud"]), d.get("framing", "8N1"))
                 auto.remember(d["port"], int(d["baud"]), d.get("framing", "8N1"))
             elif op == "network":
+                address = f"{str(d['transport']).lower()}://{str(d['host']).strip()}:{int(d['port'])}"
+                if bench.usb and not bench.ser and not bench.job:
+                    if echo.runner:
+                        raise ValueError("请先结束语音回声测试再换板子。")
+                    await bench.select_profile(bench.profile if bench.usb == address else "通用串口设备")
                 await bench.network(d["transport"], d["host"], int(d["port"]))
             elif op == "disconnect":
                 if bench.transport == "串口":

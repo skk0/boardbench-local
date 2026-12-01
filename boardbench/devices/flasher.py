@@ -257,13 +257,17 @@ class Flasher:
             self.plan = firmware.assess(self.fw, self.board, self.factory_reset)
 
     def reported_board(self, port):
-        """The board name the firmware printed at boot (xiaozhi "SKU=..."), from this or earlier sessions."""
+        """The board name the firmware printed at boot (xiaozhi "SKU=..."), on this record only.
+
+        An earlier record on the same USB socket may have been a different board, and its name
+        would pass the board check without asking. With no name here the check falls back to
+        the board names inside the app that read_board() found on the chip."""
         entry = self.b.components.identity.get("board") if self.b.ser else None
         if entry:
             return dict(value=entry["value"], log_id=entry["log_id"])
         row = self.b.db.execute(
-            "SELECT l.id,l.message FROM logs l JOIN runs r ON r.id=l.run WHERE l.level='RX' AND r.port=? "
-            "AND l.message LIKE '%SKU=%' ORDER BY l.id DESC LIMIT 1", (port,)).fetchone()
+            "SELECT id,message FROM logs WHERE run=? AND level='RX' AND message LIKE '%SKU=%' "
+            "ORDER BY id DESC LIMIT 1", (self.b.run,)).fetchone()
         if row and (m := XIAOZHI.fullmatch(re.sub(r"\x1b\[[0-9;]*m", "", row[1]).strip())):
             return dict(value=m[1], log_id=row[0])
         return None
@@ -347,6 +351,8 @@ class Flasher:
             if self.cancel:
                 raise ValueError("已按你的要求在写入前停止")
             self.step = 4
+            backup["touched"] = True
+            self._write_manifest(self.root / backup["id"], backup)
             total = sum(w["size"] for w in plan["writes"])
             written = 0
             for w in plan["writes"]:
@@ -370,7 +376,8 @@ class Flasher:
 
     def _backup(self, esp, plan, full_backup):
         """Read every range that will change (plus partition table and settings) before writing anything."""
-        key = datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
+        # Microseconds keep the names in the order the backups were taken; restore relies on it.
+        key = datetime.now().strftime("%Y%m%d-%H%M%S-%f") + "-" + uuid.uuid4().hex[:6]
         folder = self.root / ("flash-" + key)
         folder.mkdir(parents=True)
         desc = (plan["firmware"] or {}).get("desc") or {}
@@ -392,8 +399,9 @@ class Flasher:
             for w in plan["writes"]:
                 if r["start"] <= w["offset"] and w["offset"] + w["size"] <= r["end"]:
                     data_by_offset[w["offset"]] = data[w["offset"] - r["start"]:w["offset"] - r["start"] + w["size"]]
+        manifest["before"] = (self.board.get("installed") or {}).get("desc")
         boot_app = next((w for w in plan["writes"] if w["where"].startswith(("应用", "出厂应用"))), None)
-        if boot_app and (old := data_by_offset.get(boot_app["offset"])):
+        if not manifest["before"] and boot_app and (old := data_by_offset.get(boot_app["offset"])):
             with contextlib.suppress(firmware.FirmwareError):
                 manifest["before"] = (firmware.esp_image(old) or {}).get("desc")
         if full_backup:
@@ -444,6 +452,20 @@ class Flasher:
                                  size=sum(r["size"] for r in m["regions"]), full=bool(m.get("full"))))
         return rows
 
+    def blocking_backups(self, manifest):
+        """Backups of the same board taken after this one and not yet restored.
+
+        A backup holds only the ranges its own flash changed. Writing an older one back while a
+        newer flash is still on the board mixes two layouts, so restores go newest first."""
+        later = []
+        for path in sorted(self.root.glob("flash-*/manifest.json")):
+            with contextlib.suppress(OSError, ValueError):
+                m = json.loads(path.read_text(encoding="utf-8"))
+                if (m["mac"] == manifest["mac"] and m["id"] > manifest["id"]
+                        and m.get("touched", True) and not m.get("restored")):
+                    later.append(m)
+        return later
+
     def load_backup(self, key):
         if not re.fullmatch(r"flash-[0-9a-z-]{1,40}", key or ""):
             raise ValueError("备份编号无效。")
@@ -463,6 +485,9 @@ class Flasher:
 
     async def restore(self, port, key):
         manifest, data = self.load_backup(key)
+        if later := self.blocking_backups(manifest):
+            raise ValueError(f"这块板子在这个备份之后又刷过 {len(later)} 次。每个备份只存当次改动的部分，"
+                             f"要从新到旧依次恢复：请先恢复最新的那个（{later[-1]['id']}）。")
         await self.b.disconnect()
         self.b.bind(port)
         self.cancel = False
@@ -474,6 +499,8 @@ class Flasher:
             self.progress = None
             self.result = dict(state="fail", text="恢复没有完成：" + plain_error(exc) + "。可以再试一次。")
             raise ValueError(self.result["text"]) from exc
+        manifest["restored"] = now()
+        self._write_manifest(self.root / manifest["id"], manifest)
         self.step = 6
         self.set_progress("等板子重新开机，查看开机信息…")
         await self.boot_check(port, manifest.get("before"))

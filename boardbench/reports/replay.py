@@ -32,10 +32,14 @@ def connection_boundary(level, source, message):
 
 FIELDS = "SELECT id,at,level,source,message FROM logs WHERE run=?"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
+# ESP-IDF, Arduino-ESP32 "[  12][E][file:1]", Zephyr "[00:00:01.000,000] <err>", MicroPython.
+# web/panel.js keeps the same two patterns for the live log.
 DEVICE_ERROR = re.compile(
-    r"^(?:E\s*\(\d+\)|ERR(?:OR)?\b|panic\b|Guru Meditation)", re.I
+    r"^(?:E\s*\(\d+\)|(?:\[\s*\d+\])?\[E\]|(?:\[[\d:.,]+\]\s*)?<err>|ERR(?:OR)?\b|panic\b|Guru Meditation"
+    r"|abort\(\) was called|assert(?:ion)? failed|Backtrace:|Traceback \(most recent call last\)|Brownout detector)",
+    re.I,
 )
-DEVICE_WARN = re.compile(r"^(?:W\s*\(\d+\)|WARN(?:ING)?\b)", re.I)
+DEVICE_WARN = re.compile(r"^(?:W\s*\(\d+\)|(?:\[\s*\d+\])?\[W\]|(?:\[[\d:.,]+\]\s*)?<wrn>|WARN(?:ING)?\b)", re.I)
 
 
 def annotate(row):

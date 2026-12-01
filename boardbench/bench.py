@@ -31,6 +31,9 @@ from boardbench.checks.replies import ReplyMatch
 from boardbench.checks.profiles import BUILTINS, validate
 
 
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
 def stamp():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
@@ -146,6 +149,7 @@ class Bench:
         self.network_host = ""
         self.network_port = 0
         self.rx = self.tx = 0
+        self.batch = False
         self.opened_at = 0.0
         self.lost = None
         self.reset_on_open = False
@@ -268,6 +272,9 @@ class Bench:
 
     def log(self, level, source, message, raw=""):
         at = stamp()
+        if level == "RX":
+            # Terminal colour codes are not part of what the board said; raw keeps the bytes.
+            message = ANSI.sub("", str(message))
         row = self.db.execute(
             "INSERT INTO logs(run,at,level,source,message,raw) VALUES(?,?,?,?,?,?)",
             (self.run, at, level, source, str(message), raw),
@@ -285,7 +292,8 @@ class Bench:
             if reboot:
                 self.usb_screen.reset()
                 self.connection_id += 1
-        self.db.commit()
+        if not self.batch:
+            self.db.commit()
         if (level == "RX" and reboot and self.transport == "串口" and self.ser
                 and not self.reset_on_open and time.monotonic() - self.opened_at < RESET_WINDOW):
             self.reset_on_open = True
@@ -502,13 +510,18 @@ class Bench:
                         self.feed(reply)
                     pending.extend(data)
                     last = time.monotonic()
-                for _ in range(128):
-                    if b"\n" not in pending and len(pending) < 4096:
-                        break
-                    end = pending.find(b"\n") + 1 or 4096
-                    end = min(end, 4096)
-                    output(bytes(pending[:end]))
-                    del pending[:end]
+                # One commit for everything this tick produced, and a time budget instead of a
+                # line count: short lines at 921600 baud used to outrun 128 lines per tick.
+                budget = time.monotonic() + 0.06
+                self.batch = True
+                try:
+                    while (b"\n" in pending or len(pending) >= 4096) and time.monotonic() < budget:
+                        end = min(pending.find(b"\n") + 1 or 4096, 4096)
+                        output(bytes(pending[:end]))
+                        del pending[:end]
+                finally:
+                    self.batch = False
+                    self.db.commit()
                 if (
                     pending
                     and len(pending) < 4096
@@ -653,6 +666,24 @@ class Bench:
             else [sys.executable, "-u", "-m", "esptool"]
         )
 
+    async def leave_download_mode(self, port):
+        """Reset the board the way esptool does on a normal exit.
+
+        Killing esptool (stop button, timeout) leaves the chip waiting in its ROM loader, and
+        the monitor reopens without touching the reset lines, so the board would stay silent
+        until someone pressed RESET."""
+        with contextlib.suppress(OSError, asyncio.TimeoutError):
+            process = await asyncio.create_subprocess_exec(
+                *self.worker(), "--port", port, "--connect-attempts", "2", "--after", "hard_reset",
+                "--no-stub", "chip_id",
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+            try:
+                await asyncio.wait_for(process.wait(), 20)
+            finally:
+                if process.returncode is None:
+                    process.kill()
+        self.log("INFO", "ESP ROM", "已复位板子，让它退出下载模式。")
+
     async def backup(self, port):
         self.check_space()
         await self.disconnect()
@@ -708,6 +739,7 @@ class Bench:
                 with contextlib.suppress(ProcessLookupError):
                     process.kill()
                 await process.wait()
+                await self.leave_download_mode(port)
             partial.unlink(missing_ok=True)
 
     async def identify_mcu(self, port):
@@ -794,6 +826,7 @@ class Bench:
                 with contextlib.suppress(ProcessLookupError):
                     self.proc.kill()
                 await self.proc.wait()
+                await self.leave_download_mode(port)
             self.proc = None
 
     async def stop(self):
