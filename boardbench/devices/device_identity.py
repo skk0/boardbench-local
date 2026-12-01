@@ -12,8 +12,12 @@ XIAOZHI = re.compile(
     r"I\s*\([0-9]+\) Board: UUID=[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
     r" SKU=([a-zA-Z0-9][a-zA-Z0-9_./-]{0,79})"
 )
-APP_INFO = re.compile(r"I\s*\(\d+\) app_init: (Project name|App version):\s+([A-Za-z0-9][A-Za-z0-9.+_/-]{0,79})")
+APP_INFO = re.compile(r"I\s*\(\d+\) (?:app_init|cpu_start): (Project name|App version|ESP-IDF):\s+([A-Za-z0-9][A-Za-z0-9.+_/-]{0,79})")
+APP_FIELDS = {"Project name": "firmware", "App version": "version", "ESP-IDF": "sdk_version"}
+FLASH_CONFIG = re.compile(r"I\s*\(\d+\) boot(?:\.esp[0-9a-z]+)?: SPI Flash Size\s*:\s*([1-9]\d{0,3})\s*MB")
+PSRAM_DETECTED = re.compile(r"I\s*\(\d+\) esp_psram: Found ([1-9]\d{0,3})\s*MB PSRAM device")
 COLOR = re.compile(r"\x1b\[[0-9;]*m")
+STARTUP_IDENTITIES = {"ROM 启动标识", "解释器启动标识", "诊断固件启动标识"}
 
 
 def identify(line):
@@ -33,8 +37,11 @@ def identify(line):
         }
     app = APP_INFO.fullmatch(line)
     if app:
-        key = "firmware" if app[1] == "Project name" else "version"
-        return "ESP-IDF 应用信息", {key: app[2]}
+        return "ESP-IDF 应用信息", {APP_FIELDS[app[1]]: app[2]}
+    if flash := FLASH_CONFIG.fullmatch(line):
+        return "启动日志 · 引导配置", {"flash_bytes": f"{flash[1]} MiB"}
+    if psram := PSRAM_DETECTED.fullmatch(line):
+        return "启动日志 · PSRAM 探测", {"psram_bytes": f"{psram[1]} MiB"}
     sku = XIAOZHI.fullmatch(line)
     if sku:
         return "小智格式的板型声明", {"board": sku[1]}
@@ -55,12 +62,22 @@ USB_BOARDS = {
     (0x239A, 0x811C): "Adafruit Feather ESP32S3 4MB Flash 2MB PSRAM",
 }
 
+# Raspberry Pi's usb-pid registry lists these as CDC firmware interfaces.
+USB_SERIAL_INTERFACES = {
+    (0x2E8A, 0x0005): "Raspberry Pi MicroPython CDC",
+    (0x2E8A, 0x0009): "Raspberry Pi Pico SDK CDC",
+    (0x2E8A, 0x000A): "Raspberry Pi Pico SDK CDC",
+    (0x2E8A, 0x000B): "Raspberry Pi CircuitPython CDC",
+}
+
 
 def usb_model(port):
     ids = port.get("vid"), port.get("pid")
     pair = "%04X:%04X" % ids if all(type(v) is int for v in ids) else ""
     if ids in USB_BOARDS:
         return "board", USB_BOARDS[ids], f"USB 板型标识 {pair}"
+    if ids in USB_SERIAL_INTERFACES:
+        return "interface", USB_SERIAL_INTERFACES[ids], f"USB 接口标识 {pair}"
     if ids == (0x1A86, 0x7523):
         bridge = "CH340" if re.search(r"\bCH340\b", port.get("label") or "", re.I) else "CH340/CH341 系列"
     elif ids == (0x10C4, 0xEA60):

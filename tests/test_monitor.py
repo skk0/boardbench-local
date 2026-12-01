@@ -85,6 +85,29 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             "连接断开",
         )
 
+    async def test_pico_usb_passively_receives_device_configuration(self):
+        port = dict(path="loop://", vid=0x2E8A, pid=0x000A, serial="pico-one", label="Pico")
+        handle = serial.serial_for_url(port["path"], do_not_open=True, timeout=0)
+        with (
+            patch.object(self.b, "ports", return_value=[port]),
+            patch("boardbench.bench.serial.Serial", return_value=handle),
+            patch("boardbench.bench.open_without_reset", side_effect=lambda device: device.open()) as open_passively,
+        ):
+            await self.auto.check()
+        open_passively.assert_called_once_with(handle)
+        self.assertIn("interface", self.b.device_identity)
+        self.assertNotIn("board", self.b.device_identity)
+        handle.write(b'{"bb":1,"type":"device","board":"Pico","chip":"RP2040","ram_bytes":270336}\n')
+        with patch.object(handle, "write", wraps=handle.write) as transmit:
+            for _ in range(25):
+                if self.b.device_identity.get("board"):
+                    break
+                await asyncio.sleep(0.025)
+            transmit.assert_not_called()
+        self.assertEqual(self.b.device_identity["board"]["value"], "Pico")
+        self.assertEqual(self.b.device_identity["ram_bytes"]["value"], "264 KiB")
+        self.assertEqual(self.b.tx, 0)
+
     async def test_disk_guard_stops_without_transmitting(self):
         with tempfile.TemporaryDirectory() as folder:
             b = Bench(Path(folder) / "history.sqlite3")

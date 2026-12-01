@@ -1,7 +1,9 @@
+import json
 import unittest
 
 from boardbench.bench import Bench
 from boardbench.devices.device_identity import identify
+from boardbench.devices.device_report import parse_device_report
 
 
 class DeviceIdentityTests(unittest.TestCase):
@@ -77,6 +79,7 @@ class DeviceIdentityTests(unittest.TestCase):
         for vid, pid, label, field, model in (
             (0x1A86, 0x7523, "USB-SERIAL CH340 (COM5)", "bridge", "CH340"),
             (0x1A86, 0x7523, "USB Serial", "bridge", "CH340/CH341 系列"),
+            (0x2E8A, 0x0005, "Board in CDC mode", "interface", "Raspberry Pi MicroPython CDC"),
             (0x239A, 0x811C, "", "board", "Adafruit Feather ESP32S3 4MB Flash 2MB PSRAM"),
         ):
             b.usb_identification = usb_model(dict(vid=vid, pid=pid, label=label))
@@ -112,3 +115,62 @@ class DeviceIdentityTests(unittest.TestCase):
         b.log("RX", "串口", "ESP-ROM:esp32s3-20210327")
         b.log("RX", "串口", line)
         self.assertEqual(b.db.execute("SELECT COUNT(*) FROM logs WHERE source='设备识别'").fetchone()[0], 4)
+
+    def test_generic_snapshots_keep_evidence_and_replace_old_configuration(self):
+        b = Bench(":memory:")
+        self.addCleanup(b.db.close)
+        b.log("RX", "串口", "I (12) boot.esp32s3: SPI Flash Size : 16MB")
+        b.log("RX", "串口", "I (13) esp_psram: Found 8MB PSRAM device")
+        b.log("RX", "串口", "I (14) app_init: ESP-IDF: v6.1")
+        self.assertEqual(b.device_identity["sdk_version"]["value"], "v6.1")
+        self.assertEqual(b.device_identity["flash_bytes"]["source"], "启动日志 · 引导配置")
+        self.assertEqual(b.device_identity["psram_bytes"]["value"], "8 MiB")
+
+        def send(**fields):
+            return b.log("RX", "串口", json.dumps(dict(bb=1, type="device", **fields)))
+
+        report = dict(board="CoreS3", chip="ESP32-S3", flash_bytes=16777216,
+                      sources={"flash_bytes": "detected"},
+                      peripherals=[dict(id="lcd", name="屏幕", model="ILI9342E", status="configured")])
+        original = send(**report)
+        send(**report)
+        self.assertEqual(b.device_identity["board"]["log_id"], original)
+        self.assertEqual(b.device_identity["flash_bytes"]["source"], "设备上报 · 板端探测")
+        self.assertEqual(b.components.inventory["lcd"]["log_id"], original)
+        self.assertNotIn("lcd", b.components.last)
+        notices = b.db.execute("SELECT message FROM logs WHERE source='设备识别' AND message LIKE '板型 · CoreS3%'").fetchall()
+        self.assertEqual(len(notices), 1)
+        self.assertIn(f"原文 L{original}", notices[0][0])
+        b.log("RX", "串口", "ESP-ROM:esp32s3-20210327")
+        self.assertNotIn("board", b.device_identity)
+        self.assertFalse(b.components.inventory)
+        for chip in ("RP2040", "STM32F411", "nRF52840", "ATmega328P"):
+            with self.subTest(chip=chip):
+                b.new("通用串口设备")
+                send(board="test board", chip=chip, ram_bytes=32768, psram_bytes=0)
+                self.assertEqual(b.device_identity["chip"]["value"], chip)
+                self.assertEqual(b.device_identity["ram_bytes"]["value"], "32 KiB")
+                self.assertEqual(b.device_identity["psram_bytes"]["value"], "0 B")
+                send(chip=chip)
+                self.assertNotIn("board", b.device_identity)
+                self.assertNotIn("ram_bytes", b.device_identity)
+        send(peripherals=[])
+        self.assertFalse(b.device_identity)
+        self.assertEqual(b.tx, 0)
+
+    def test_report_bounds_and_unknown_fields(self):
+        for line in (
+            '{"bb":true,"type":"device","chip":"RP2040"}',
+            '{"bb":2,"type":"device","board":"test"}',
+            '{"bb":1,"type":"device","board":"未知","flash_bytes":true}',
+            '{"bb":1,"type":"device","chip":"x","padding":"' + "字" * 2000 + '"}',
+        ):
+            with self.subTest(line=line[:80]):
+                self.assertIsNone(parse_device_report(line))
+        fields, parts = parse_device_report(
+            '{"bb":1,"type":"device","chip":"STM32F411","sources":{"chip":[]},'
+            '"peripherals":[{"id":"ext","status":[]},{"id":"ext","model":"second"}]}'
+        )
+        self.assertEqual(fields["chip"], ("STM32F411", "设备上报"))
+        self.assertEqual(parts["ext"]["status"], "未知")
+        self.assertEqual(parts["ext"]["model"], "")

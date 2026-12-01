@@ -20,6 +20,21 @@
 
 自定义固件可逐行输出 JSON。例 `{"bb":1,"part":"imu","status":"sample","value":"ax=0.02 g"}`。部件键允许小写字母、数字、下划线、中划线或点。状态支持 `sample`、`ack`、`control`、`idle`、`error`、`missing`、`unavailable`。普通周期遥测默认以 8 秒为超时阈值，可按部件在“多久没报算超时”里调整。
 
+## 设备主动上报配置
+
+固件可以通过已有串口日志按行发送 UTF-8 JSON，以 `bb: 1` 和 `type: "device"` 标识一份设备配置快照。每行以换行符结束，JSON 本体最多 4095 字节。总览中的「设备配置」会显示已知字段和原始记录链接。两种芯片架构的格式相同，下面是示例数据。
+
+```jsonl
+{"bb":1,"type":"device","manufacturer":"M5Stack","board":"CoreS3","board_id":"10","chip":"ESP32-S3","flash_bytes":16777216,"psram_bytes":8388608,"sources":{"board":"configured","flash_bytes":"detected"},"peripherals":[{"id":"display","name":"屏幕","model":"ILI9342E","status":"configured","details":"320 × 240"}]}
+{"bb":1,"type":"device","manufacturer":"Raspberry Pi","board":"Pico","board_id":"raspberry_pi_pico","chip":"RP2040","firmware":"CircuitPython","ram_bytes":270336,"sources":{"board":"configured"}}
+```
+
+- 可选文本字段为 `manufacturer`、`board`、`board_id`、`hardware_revision`、`chip`、`firmware`、`version` 和 `sdk_version`，最多 80 个字符。板型 ID 用字符串传递，沿用厂商或固件生态的定义。容量字段 `flash_bytes`、`ram_bytes`、`psram_bytes` 用整数表示字节，`0` 表示设备明确报告零容量。未知字段可以省略。
+- `sources` 按字段标记来源。`configured` 表示固件编译配置或取自产品定义，`detected` 表示固件运行时探测。缺少来源时显示「设备上报」。日志里的引导 Flash 配置容量和 PSRAM 探测容量也可以显示在同一张卡上。
+- `peripherals` 可列出最多 32 个部件。每项需有唯一的 `id`，允许小写字母、数字、下划线、中划线和点，可选 `name`、`model`、`details`。状态为 `configured`（固件配置）、`detected`（设备检测到）、`absent`（设备声明未安装）或 `unknown`（未知）。部件健康仍由原有部件状态和检测流程记录。
+- 固件可在启动日志之后发送配置，或在 USB 端可用时低频重发，方便电脑晚一点打开串口。每次发送当前完整配置，变更时重发整条。全部配置撤下时可以上报空的 `peripherals` 数组。BoardBench 会更新当前连接的快照，重复上报不会重复生成识别摘要。读取配置不需要电脑向设备发命令。现有 `part` 部件遥测格式可继续使用。
+- 支持按已知 Raspberry Pi USB CDC 标识自动监听，板型由设备日志或上报确认。自定义 USB 标识第一次可在「板子状态」手动选择端口。若 Pico SDK 固件等待 DTR 才开始输出，可在固件启用 `PICO_STDIO_USB_CONNECTION_WITHOUT_DTR` 或使用板上的 UART 日志。BoardBench 保持原有防复位串口打开方式。
+
 默认监视只打开串口接收数据，未启用 DTR / RTS 流控，不自动复位或烧录；开启“屏幕投影”的 USB 自动识别时，只有在固件报告 USB 截图能力后才会自动发送取帧请求（BBS1 协议发 `BBS1 GET`，`snap` 协议发 `snap`，主动推送的 LBSNAP 画面只接收），其余命令均由使用者在“发命令”或检查项里手动触发。ESP32 的自动复位电路（ESP32-S3 等自带的 USB-Serial/JTAG 口，以及 USB 转串口板上的双三极管电路）在 DTR 关、RTS 开时复位芯片。macOS / Linux 打开端口时系统先拉高两根线，旧版本随后先关 DTR 再关 RTS，正好经过复位状态；自带 USB 口的板子因此重启、掉线，又被自动连接再次打开，形成反复重启。现在 macOS / Linux 按“两根都开 → 先关 RTS → 再关 DTR”的顺序打开，Windows 在打开时由 DCB 一次性设为两根都关，任何时候都不经过复位状态。万一板子仍在刚打开后掉线，或刚连上就输出 ESP-ROM 开机信息，自动连接会把它当作打开串口时被重启：同一块板子回到同一条记录，按 3 秒、6 秒退避重连，连续 3 次后停止自动连接，并在“板子状态”页提示“板子每次连上都会自己重启，已停止自动连接”。手动点“连接”或重新勾选“插上就自动连接”会清除这个状态。连接 USB 时按板型说明使用数据口；外部 5V、PH2.0 线序或外设负载需由实物接线保证。历史库及 WAL 达到 256 MiB 或剩余磁盘低于 1 GiB 时停止采集，保留已有记录。长日志按块导出。归档时先退出应用，再整体移动用户目录下的 `.boardbench` 数据目录。
 
 ## 第一次测一块板

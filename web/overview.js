@@ -9,9 +9,17 @@ const renderOverview = (() => {
     </div>
     <div id="ovBoard">
       <section class="ov-card ov-identity" aria-labelledby="ovIdentityLabel">
-        <h3 id="ovIdentityLabel">实际板型</h3>
-        <div role="status"><strong id="ovModel"></strong><p id="ovModelReason"></p></div>
-        <button type="button" id="ovModelLog" class="text-link" hidden></button>
+        <h3 id="ovIdentityLabel">设备配置</h3>
+        <div class="ov-device-heading">
+          <div role="status"><span>板型</span><strong id="ovModel"></strong><p id="ovModelReason"></p></div>
+          <button type="button" id="ovModelLog" class="text-link ov-evidence" hidden></button>
+        </div>
+        <dl id="ovDeviceFacts" class="ov-device-grid"></dl>
+        <section aria-labelledby="ovInventoryLabel">
+          <h4 id="ovInventoryLabel">外设配置</h4>
+          <p id="ovInventoryEmpty">未知 · 还没有收到设备配置清单</p>
+          <dl id="ovInventory" class="ov-device-grid" hidden></dl>
+        </section>
       </section>
       <div id="ovStats" class="ov-grid"></div>
       <div class="ov-details">
@@ -43,8 +51,14 @@ const renderOverview = (() => {
         <pre>{"bb":1,"part":"power","status":"sample","value":{"battery_v":12.42,"battery_a":0.74,"pv_v":14.29,"load_w":0.6,"soc_pct":98,"cells_v":[4.14,4.14,4.14]}}</pre></details>
     </div>`;
   let live = null, mode = "board", connection = "", points = [], loaded = 0;
-  let pending = null, boardKey = "", readError = false;
+  let pending = null, boardKey = "", identityKey = "", readError = false;
   const faults = new Set(["设备报错", "固件报错", "无应答"]);
+  const deviceFacts = [
+    ["manufacturer", "品牌"], ["board_id", "板型 ID"], ["hardware_revision", "硬件版本"],
+    ["chip", "主控"], ["bridge", "USB 转串口"], ["interface", "USB 串口"], ["firmware", "固件"],
+    ["version", "固件版本"], ["sdk_version", "开发框架"],
+    ["flash_bytes", "Flash"], ["ram_bytes", "RAM"], ["psram_bytes", "PSRAM"],
+  ];
   const idx = id => $("ov" + id);
   const measure = (v, unit, digits = 2) => Number.isFinite(v)
     ? v.toLocaleString("zh-CN", { maximumFractionDigits: digits }) + (unit ? " " + unit : "") : "—";
@@ -65,30 +79,58 @@ const renderOverview = (() => {
       return card;
     }));
   }
+  function evidenceButton(node, entry, label) {
+    const run = live.run, ref = "L" + entry.log_id;
+    node.textContent = entry.source + " · " + ref;
+    node.setAttribute("aria-label", "查看" + label + "的识别来源，" + node.textContent);
+    node.onclick = handle(() => showEvidence({run}, ref));
+  }
+  function deviceFact(label, value, entry, detail = "") {
+    const item = el("div"), data = el("dd");
+    data.append(el("strong", value || "未知"));
+    if (detail) data.append(el("span", detail));
+    if (entry?.log_id) {
+      const link = el("button"); link.type = "button"; link.className = "text-link ov-evidence";
+      evidenceButton(link, entry, label);
+      data.append(link);
+    }
+    item.append(el("dt", label), data);
+    return item;
+  }
   function identity() {
     const fields = live?.connected ? live.device_identity || {} : {};
+    const inventory = live?.connected ? live.device_inventory || [] : [];
     const model = fields.board;
     let reason;
     if (!live) reason = "暂时无法读取连接状态。";
     else if (!live.connected) {
       reason = !live.auto_usb ? "USB 自动连接已关闭，可在「板子状态」开启或手动连接。" :
         live.job ? "设备任务进行中，等待串口可用。" : live.usb_message || "等待 USB 串口。";
-    } else if (model) reason = [model.source, fields.chip && "主控 " + fields.chip.value].filter(Boolean).join(" · ");
+    } else if (model) reason = "";
     else if (fields.chip) reason = "已识别芯片 " + fields.chip.value + "，当前日志尚未报告整板型号。";
     else if (fields.bridge) reason = "已识别 USB 转串口 " + fields.bridge.value + "，尚无整板型号证据。";
+    else if (fields.interface) reason = "已识别 USB 串口，等待设备报告板型。";
     else if (!live.connection_rx) reason = "已连接 " + live.port + "，本次连接尚未收到数据。";
     else reason = "已收到设备数据，尚未读到可识别的板型声明。";
     const title = model?.value || (live?.connected ? "未知" : live ? "未连接" : "暂不可用");
     if (idx("Model").textContent !== title) idx("Model").textContent = title;
     if (idx("ModelReason").textContent !== reason) idx("ModelReason").textContent = reason;
-    const evidence = model || fields.chip || fields.bridge;
+    idx("ModelReason").hidden = !reason;
+    const key = JSON.stringify([live?.run, live?.connection_id, fields, inventory]);
+    if (key === identityKey) return;
+    identityKey = key;
     const link = idx("ModelLog");
-    link.hidden = !evidence?.log_id;
-    if (!link.hidden) {
-      const run = live.run, ref = "L" + evidence.log_id;
-      link.textContent = "查看原始日志 " + ref;
-      link.onclick = handle(() => showEvidence({run}, ref));
-    }
+    link.hidden = !model?.log_id;
+    if (!link.hidden) evidenceButton(link, model, "板型");
+    idx("DeviceFacts").replaceChildren(...deviceFacts.map(([field, label]) => deviceFact(label, fields[field]?.value, fields[field])));
+    idx("InventoryEmpty").hidden = inventory.length > 0;
+    idx("Inventory").hidden = inventory.length === 0;
+    idx("Inventory").replaceChildren(...inventory.map(part => {
+      const status = part.status === "未知" ? "" : part.status;
+      const value = part.model || status;
+      const detail = [part.model && status, part.details].filter(Boolean).join(" · ");
+      return deviceFact(part.name, value, part, detail);
+    }));
   }
   function board() {
     identity();

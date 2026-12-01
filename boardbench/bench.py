@@ -24,6 +24,7 @@ from boardbench.devices.usb_screen import SerialReplyFilter, UsbScreen
 from boardbench.checks.smart import evaluate
 from boardbench.devices.chip_probe import read_chip
 from boardbench.devices.device_identity import usb_model
+from boardbench.devices.device_report import FIELDS as DEVICE_FIELDS
 from boardbench.devices.monitor import Components, RESET_WINDOW
 from boardbench.checks.endurance import Endurance
 from boardbench.checks.replies import ReplyMatch
@@ -228,7 +229,7 @@ class Bench:
 
     @property
     def device_identity(self):
-        fields = {**self.usb_fields, **self.components.identity}
+        fields = {**self.usb_fields, **self.components.identity, **self.components.report_identity}
         if "chip" in self.usb_fields:
             fields["chip"] = self.usb_fields["chip"]
         return fields
@@ -239,8 +240,10 @@ class Bench:
             self.log("INFO", "设备识别", "板型待识别 · USB 端口未提供已知的板型标识，等待读取设备日志。")
             return
         key, value, source = self.usb_identification
-        message = (f"板型 · {value}（{source}）" if key == "board" else
-                   f"USB 转串口 · {value}（{source}）。板型待识别，等待读取设备日志。")
+        label = {"board": "板型", "bridge": "USB 转串口", "interface": "USB 串口"}[key]
+        message = f"{label} · {value}（{source}）"
+        if key != "board":
+            message += "。板型待识别，等待读取设备日志。"
         evidence = self.log("INFO", "设备识别", message)
         self.usb_fields[key] = dict(value=value, source=source, log_id=evidence)
 
@@ -248,10 +251,12 @@ class Bench:
         settings = {"连接": self.transport}
         if self.transport == "串口":
             settings.update(波特率=str(self.baud), 格式=self.framing)
-        for key, label in (("board", "固件板型"), ("firmware", "固件"), ("chip", "芯片"), ("version", "固件版本")):
-            if entry := self.components.identity.get(key):
+        reported = {**self.components.identity, **self.components.report_identity}
+        labels = {**DEVICE_FIELDS, "board": "固件板型", "chip": "芯片"}
+        for key, entry in reported.items():
+            if label := labels.get(key):
                 settings[label] = entry["value"]
-        for key, label in (("board", "USB 板型标识"), ("bridge", "USB 转串口")):
+        for key, label in (("board", "USB 板型标识"), ("bridge", "USB 转串口"), ("interface", "USB 串口")):
             if entry := self.usb_fields.get(key):
                 settings[label] = entry["value"]
         if "chip" in self.usb_fields:

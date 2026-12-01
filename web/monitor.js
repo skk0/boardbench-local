@@ -76,7 +76,7 @@ function renderComponents() {
   if (identityBox.dataset.key !== identityKey) {
     identityBox.dataset.key = identityKey;
     identityBox.replaceChildren();
-    for (const [key, label] of [["board", "板型"], ["bridge", "USB 转串口"], ["chip", "芯片"], ["firmware", "固件"], ["version", "固件版本"]]) {
+    for (const [key, label] of [["board", "板型"], ["bridge", "USB 转串口"], ["interface", "USB 串口"], ["chip", "芯片"], ["firmware", "固件"], ["version", "固件版本"]]) {
       const entry = identity[key];
       if (!entry) continue;
       const run = state.run;

@@ -142,6 +142,7 @@ def make_app(directory, monitor_usb=True, close_window=None, port=8765):
                 storage_hold=bench.storage_hold,
                 chip_probe_status=bench.chip_probe_status,
                 device_identity=bench.device_identity if bench.ser else {},
+                device_inventory=list(bench.components.inventory.values()) if bench.ser else [],
                 components=bench.components.states(bench.profile, bool(bench.ser)),
                 auto_usb=auto.enabled,
                 usb_message=auto.message,

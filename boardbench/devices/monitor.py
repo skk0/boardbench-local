@@ -5,7 +5,8 @@ import json
 import re
 import time
 
-from boardbench.devices.device_identity import USB_BOARDS, identify
+from boardbench.devices.device_identity import STARTUP_IDENTITIES, USB_BOARDS, USB_SERIAL_INTERFACES, identify
+from boardbench.devices.device_report import FIELDS, SOURCE, parse_device_report
 from boardbench.checks.smart import key_cycles
 
 RESET_WINDOW = 5    # seconds after opening in which a vanished port or ROM banner means "we reset it"
@@ -170,6 +171,8 @@ class Components:
         self.rules = {}
         self.last = {}
         self.identity = {}
+        self.report_identity = {}
+        self.inventory = {}
 
     def use_profile(self, profile):
         self.profile = profile
@@ -209,8 +212,35 @@ class Components:
     def reset(self):
         self.last.clear()
         self.identity.clear()
+        self.report_identity.clear()
+        self.inventory.clear()
+
+    def observe_device(self, report, log_id, notices):
+        fields, parts = report
+        identity = {}
+        for key, (value, source) in fields.items():
+            previous = self.report_identity.get(key, {})
+            if (value, source) == (previous.get("value"), previous.get("source")):
+                identity[key] = previous
+            else:
+                identity[key] = dict(value=value, source=source, log_id=log_id)
+                notices.append(f"{FIELDS[key]} · {value}（{source}）")
+        inventory = {}
+        for part_id, part in parts.items():
+            previous = self.inventory.get(part_id, {})
+            if all(previous.get(key) == value for key, value in part.items()):
+                inventory[part_id] = previous
+            else:
+                inventory[part_id] = {**part, "source": SOURCE, "log_id": log_id}
+                model = f" · {part['model']}" if part["model"] else ""
+                notices.append(f"{part['name']}{model}（{SOURCE} · {part['status']}）")
+        self.report_identity = identity
+        self.inventory = inventory
 
     def observe(self, db, run, log_id, at, line, notices):
+        if report := parse_device_report(line):
+            self.observe_device(report, log_id, notices)
+            return False
         identity = identify(line)
         reboot = bool(identity and identity[0] == "ROM 启动标识")
         if reboot:
@@ -220,8 +250,10 @@ class Components:
             source, fields = identity
             # A new startup banner supersedes earlier application declarations.
             rom_chip = self.identity.get("chip", {})
-            if source not in ("ESP-IDF 应用信息", "小智格式的板型声明", "诊断固件板型声明"):
+            if source in STARTUP_IDENTITIES:
                 self.identity.clear()
+                self.report_identity.clear()
+                self.inventory.clear()
             if "chip" not in fields and rom_chip.get("source") == "ROM 启动标识":
                 self.identity["chip"] = rom_chip
             for key, value in fields.items():
@@ -433,7 +465,8 @@ class AutoUSB:
                     device = usb[0]
                     ident = self.identity(device)
                     ids = device["vid"], device["pid"]
-                    if (ids in USB_BRIDGES or ids in USB_BOARDS) and (ident or device["path"] in self.inserted):
+                    known_serial = ids in USB_BRIDGES or ids in USB_BOARDS or ids in USB_SERIAL_INTERFACES
+                    if known_serial and (ident or device["path"] in self.inserted):
                         key = json.dumps(ident) if ident else "port:" + device["path"]
                         matches = [(device, dict(identity=key, baud=115200, framing="8N1"))]
                 if not matches:
