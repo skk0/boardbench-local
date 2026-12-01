@@ -90,7 +90,7 @@ def run_window(port, make_service, smoke=False, receipt=None):
                         raise RuntimeError("桌面窗口未载入")
                     for _ in range(100):
                         if window.evaluate_js(
-                            "document.querySelector('#emptyParts')?.hidden === false && "
+                            "document.querySelector('#monitorEmpty')?.hidden === false && "
                             "document.querySelectorAll('#componentRows tr').length === 0 && "
                             "document.querySelector('#monitorInfo').textContent.includes('0 个部件有报告')"
                         ):
@@ -117,13 +117,11 @@ def run_window(port, make_service, smoke=False, receipt=None):
                                 raise RuntimeError("桌面窗口连接校验或日志交互异常")
                             window.evaluate_js("document.querySelector('[data-tab=overview]').click()")
                             if not window.evaluate_js(
-                                "document.querySelector('#ovParts p')?.textContent === '没有符合条件的部件。' && "
                                 "document.querySelector('#ovModel')?.textContent === '未连接' && "
-                                "document.querySelector('#ovBoardInfo').textContent.includes('测试清单') && "
-                                "document.querySelectorAll('#ovParts button').length === 0 && "
-                                "document.querySelector('#ovCoverage strong').textContent === '—'"
+                                "!document.querySelector('#ovRuntime').hidden && "
+                                "document.querySelector('#ovRuntimeTab').getAttribute('aria-pressed') === 'true'"
                             ):
-                                raise RuntimeError("未显示板卡总览")
+                                raise RuntimeError("未显示板型铭牌或运行与电源页")
                             window.evaluate_js("document.querySelector('#ovPowerTab').click()")
                             if not window.evaluate_js("!document.querySelector('#ovPower').hidden && document.querySelectorAll('#ovPowerCards canvas').length === 3"):
                                 raise RuntimeError("未显示能源遥测面板")
