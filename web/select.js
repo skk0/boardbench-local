@@ -17,15 +17,14 @@
     node.remove();
     anchor.setAttribute("aria-expanded", "false");
     anchor.removeAttribute("aria-activedescendant");
+    anchor.removeAttribute("aria-controls");
     if (refocus) anchor.focus();
   }
 
   function highlight(index) {
     if (!menu) return;
     const { items, node, anchor } = menu;
-    const usable = items.map((item, i) => (item.disabled ? -1 : i)).filter((i) => i >= 0);
-    if (!usable.length) return;
-    if (!usable.includes(index)) index = usable[0];
+    if (!items[index] || items[index].disabled) return;
     menu.active = index;
     node.querySelectorAll(".sel-opt").forEach((row, i) => row.classList.toggle("active", i === index));
     const row = node.children[index];
@@ -47,6 +46,7 @@
 
   function open(anchor, items, pick) {
     close();
+    if (!items.length || anchor.disabled) return;
     const node = document.createElement("div");
     node.className = "sel-menu";
     node.setAttribute("role", "listbox");
@@ -60,7 +60,7 @@
       if (item.disabled) row.setAttribute("aria-disabled", "true");
       row.textContent = item.text;
       row.onpointerdown = (e) => e.preventDefault(); // keep focus on the field
-      row.onclick = () => !item.disabled && choose(i);
+      row.onclick = () => menu?.node === node && !item.disabled && choose(i);
       row.onpointermove = () => menu?.active !== i && !item.disabled && highlight(i);
       node.append(row);
     });
@@ -70,7 +70,8 @@
     anchor.setAttribute("aria-controls", node.id);
     menu = { anchor, items, pick, node, active: -1 };
     place();
-    highlight(Math.max(0, items.findIndex((item) => item.selected)));
+    const selected = items.findIndex((item) => item.selected && !item.disabled);
+    highlight(selected < 0 ? items.findIndex((item) => !item.disabled) : selected);
   }
 
   function choose(index) {
@@ -91,9 +92,8 @@
       e.preventDefault();
       if (!shown) return open(anchor, items(), pick);
       const step = e.key === "ArrowDown" ? 1 : -1;
-      let next = menu.active;
-      do next = Math.max(0, Math.min(menu.items.length - 1, next + step));
-      while (menu.items[next].disabled && next > 0 && next < menu.items.length - 1);
+      let next = menu.active + step;
+      while (menu.items[next]?.disabled) next += step;
       highlight(next);
     } else if ((e.key === "Enter" || (e.key === " " && opens)) && (shown || opens)) {
       e.preventDefault();
@@ -106,8 +106,9 @@
   function sync(select) {
     const button = select._themed;
     if (!button) return;
-    const text = select.selectedOptions[0]?.textContent ?? "";
+    const text = select.selectedOptions[0]?.label ?? "";
     if (button.firstChild.textContent !== text) button.firstChild.textContent = text;
+    if (menu?.anchor === button && select.selectedIndex !== menu.items.findIndex((item) => item.selected)) close();
     button.disabled = select.disabled;
     button.hidden = select.hidden;
   }
@@ -131,9 +132,10 @@
     select._themed = button;
     select.classList.add("sel-native");
     select.before(button);
-    const items = () => [...select.options].map((o) => ({ text: o.textContent, selected: o.selected, disabled: o.disabled }));
+    const items = () => [...select.options].map((o) => ({ text: o.label, selected: o.selected, disabled: o.matches(":disabled") }));
     const pick = (index) => {
-      if (index === indexProp.get.call(select)) return;
+      if (select.disabled || !select.options[index] || select.options[index].matches(":disabled") ||
+          index === indexProp.get.call(select)) return;
       indexProp.set.call(select, index);
       sync(select);
       select.dispatchEvent(new Event("input", { bubbles: true }));
@@ -150,12 +152,14 @@
       });
     select.focus = () => button.focus();
     new MutationObserver((records) => {
-      // New options while the menu is open: the list it shows is stale.
-      if (menu?.anchor === button && records.some((r) => r.type !== "attributes")) close();
+      // Polling writes select.disabled even when the value hasn't changed. Close only
+      // if the control is unavailable or the popup's snapshot of its options is stale.
+      if (menu?.anchor === button && (select.disabled || select.hidden ||
+          records.some((r) => r.target !== select || r.type === "childList"))) close();
       sync(select);
     }).observe(select, {
       childList: true, subtree: true, characterData: true, attributes: true,
-      attributeFilter: ["disabled", "hidden", "label"],
+      attributeFilter: ["disabled", "hidden", "label", "selected", "value"],
     });
     sync(select);
   }
@@ -207,7 +211,8 @@
     .observe(document.body, { childList: true, subtree: true });
 
   document.addEventListener("pointerdown", (e) => {
-    if (menu && !menu.node.contains(e.target) && e.target !== menu.anchor) close();
+    if (menu && !menu.node.contains(e.target) && !menu.anchor.contains(e.target) &&
+        !menu.anchor._themed?.contains(e.target)) close();
   }, true);
   // The log scrolls itself twice a second; only a scroll that moves the field moves the menu.
   document.addEventListener("scroll", (e) => {

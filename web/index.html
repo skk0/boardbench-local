@@ -4,12 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>BoardBench · 板子测试台</title>
-    <link rel="icon" href="/static/assets/boardbench.png" />
+    <link rel="icon" type="image/png" sizes="128x128" href="/static/assets/boardbench-pulse.png" />
     <link rel="stylesheet" href="/static/style.css" />
     <link rel="stylesheet" href="/static/replay.css" />
     <link rel="stylesheet" href="/static/motion.css" />
     <script defer src="/static/select.js"></script>
-    <script defer src="/static/instrument.js"></script>
     <link rel="stylesheet" href="/static/overview.css" />
     <script defer src="/static/energy.js"></script>
     <script defer src="/static/runtime.js"></script>
@@ -59,9 +58,10 @@
     <main>
       <header class="bar connect">
         <div class="instrument">
-          <span class="lamp"></span><span id="linkState">还没连上板子</span>
+          <span class="lamp"></span><span id="linkState" role="status">还没连上板子</span>
         </div>
-        <div class="controls" data-mode="serial">
+        <button id="connectionSettings" type="button" aria-expanded="false" aria-controls="connectionControls" hidden>连接设置</button>
+        <div class="controls" id="connectionControls" data-mode="serial">
           <div class="connection-fields">
             <label>怎么连
               <select id="transport">
@@ -101,6 +101,7 @@
         <div class="top-tools">
           <button id="appUpdate" hidden>软件更新</button>
         </div>
+        <small id="portNote" class="connection-note" role="status">正在查找 USB 端口…</small>
       </header>
       <div class="grid" id="workGrid">
         <section class="panel" id="testMainPanel">
@@ -153,17 +154,6 @@
               <p>连上后默认只监听板子的输出，不给板子发任何东西。板子报告了哪个部件（屏幕、Wi-Fi、喇叭…），就列出哪个。
                 绿色“有读数 / 有应答”是正常；红色是板子自己报了错；“未上报”只表示固件没说，不代表坏了。点部件名能看它的原始记录。</p>
             </details>
-            <div id="monitorEmpty" class="empty-board">
-              <canvas id="boardArt" width="680" height="280" aria-hidden="true"></canvas>
-              <div>
-                <h3>接上板子就开始</h3>
-                <ol>
-                  <li>用<b>能传数据</b>的 USB 线把板子接到电脑。</li>
-                  <li>在上面选好端口点“连接”；勾了“插上就自动连接”会自己连。</li>
-                  <li>板子输出的内容出现在右边，认出来的型号和部件列在这里。</li>
-                </ol>
-              </div>
-            </div>
             <div id="monitorIdentity" hidden></div>
             <div class="monitor-summary">
               <div class="row">
@@ -182,7 +172,6 @@
                 <button id="endurance">长时间稳定性测试</button>
               </div>
             </div>
-            <p id="usbMessage" class="usb-message" role="status" hidden></p>
             <div class="table-caption">
               <strong id="monitorInfo"></strong>
               <small id="monitorHelp" hidden></small>
@@ -538,7 +527,6 @@
         </div>
       </div>
       <footer class="statusbar">
-        <span id="portNote" class="sb-note">正在找电脑上的 USB 端口…</span>
         <span class="sb-item"><small>记录</small><strong id="run">—</strong></span>
         <span class="sb-item"><small id="countsLabel">检查通过 / 没通过</small><strong id="counts">0 / 0</strong></span>
         <span class="sb-item"><small>收 / 发（字节）</small><strong id="bytes">0 / 0</strong></span>

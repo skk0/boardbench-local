@@ -70,7 +70,6 @@ function renderComponents() {
   const result = state.job === "识别主控" ? "正在读取 ESP ROM，日志监听暂时停用…" : state.chip_probe_status;
   if ($("mcuResult").textContent !== result) $("mcuResult").textContent = result;
   $("mcuResult").hidden = !result;
-  $("monitorEmpty").hidden = state.connected;
   $("monitorIdentity").hidden = !state.connected;
   $("autoUsb").checked = state.auto_usb;
   const records = state.components;

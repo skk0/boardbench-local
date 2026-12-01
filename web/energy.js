@@ -1,9 +1,9 @@
 "use strict";
 
 const energyRails = [
-  { key: "pv", name: "光伏输入", color: "solar" },
-  { key: "battery", name: "蓄电池", color: "battery" },
-  { key: "load", name: "负载输出", color: "load" },
+  { key: "pv", name: "光伏输入", color: "solar", stroke: "solid" },
+  { key: "battery", name: "蓄电池", color: "battery", stroke: "dashed" },
+  { key: "load", name: "负载输出", color: "load", stroke: "dotted" },
 ];
 const energyUnits = { v: "V", a: "A", w: "W" };
 

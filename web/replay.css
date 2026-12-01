@@ -1,3 +1,13 @@
+#replay {
+  --rp-info: #3469a1;
+}
+:root[data-theme="dark"] #replay {
+  --rp-info: #8fb9eb;
+}
+#replay [data-kind="info"] { --event-color: var(--rp-info); }
+#replay [data-kind="ok"] { --event-color: var(--ok); }
+#replay [data-kind="warn"] { --event-color: var(--warn); }
+#replay [data-kind="fault"] { --event-color: var(--fail); }
 #replay h3 {
   margin: 0 0 8px;
   font-size: 15px;
@@ -26,10 +36,13 @@
   min-height: 1.5em;
   margin: 10px 0;
 }
+#rpNotice:empty { display: none; }
 .rp-player {
+  margin: 14px 0;
   border-radius: var(--radius);
   padding: 14px 18px;
-  background: var(--log-bg);
+  background: color-mix(in srgb, var(--surface) 95%, var(--rp-info));
+  color: var(--ink);
   border: 1px solid var(--line);
 }
 .rp-clock {
@@ -37,11 +50,11 @@
   align-items: baseline;
   font-variant-numeric: tabular-nums;
 }
+.rp-progress { display: flex; gap: 8px; align-items: baseline; color: var(--sub); font-size: 12px; }
 #rpElapsed {
-  font: 600 clamp(30px, 3.8vw, 46px) / 1.1 var(--metric);
-  letter-spacing: 0.06em;
-  color: var(--active);
-  text-shadow: var(--num-glow);
+  font: 650 clamp(23px, 3vw, 34px) / 1.15 var(--metric);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
 }
 #rpTime,
 .rp-axis {
@@ -62,14 +75,29 @@
   margin: 0;
   padding: 0;
   min-height: 18px;
-  accent-color: var(--accent);
+  accent-color: var(--rp-info);
   cursor: pointer;
 }
 .rp-axis {
   justify-content: space-between;
 }
+.rp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--sub);
+  font-size: 12px;
+}
+.rp-legend li { display: inline-flex; align-items: center; gap: 5px; }
+.rp-legend i { width: 8px; height: 8px; border-radius: 2px; background-color: var(--event-color); }
+.rp-legend b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .rp-controls {
-  margin-top: 14px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 .rp-controls button,
 .rp-rate select {
@@ -80,12 +108,15 @@
 }
 .rp-rate {
   display: flex;
-  gap: 5px;
+  gap: 6px;
   align-items: center;
+  white-space: nowrap;
+  flex: none;
   color: var(--sub);
 }
-.rp-rate select {
+.rp-rate select, .rp-rate .sel {
   width: auto;
+  min-width: 64px;
   display: inline;
   margin: 0;
 }
@@ -140,9 +171,24 @@
   font: 12px/1.5 var(--mono);
   white-space: pre-wrap;
 }
-.rp-fault strong {
-  color: var(--fail);
+.rp-line strong { color: var(--event-color); }
+.rp-line[data-kind="warn"], .rp-line[data-kind="fault"] {
+  padding-left: 10px;
+  box-shadow: inset 2px 0 var(--event-color);
 }
+#rpInstantHeading { display: block; margin: 0 0 4px; font-size: 13px; }
+#rpInstantEvent .rp-line { padding-block: 4px; border-bottom: 0; }
+#rpInstantEvent .rp-line[data-kind="info"], #rpInstantEvent .rp-line[data-kind="ok"] { padding-inline: 0; }
+.rp-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 6px;
+}
+#replay .rp-log-head h3 { margin: 0; }
+.rp-log-head .sel, .rp-log-head select { width: auto; min-height: 30px; margin: 0; }
 @media (max-width: 760px) {
   .rp-columns {
     grid-template-columns: 1fr;
@@ -176,10 +222,7 @@
 .rp-issue-hit {
   border-left: 3px solid var(--accent);
   padding-left: 7px;
-  background: var(--soft);
-}
-.rp-warn strong {
-  color: var(--warn);
+  background: var(--accent-soft);
 }
 
 .rp-search {
@@ -197,3 +240,89 @@
 }
 .rp-controls-search button { margin-top: 6px; }
 #rpDelta { color: var(--sub); font-size: 13px; }
+
+#replay { container: replay / inline-size; }
+.rp-help { position: relative; margin-left: auto; font-size: 12px; }
+.rp-help summary { padding: 4px 6px; color: var(--sub); cursor: pointer; }
+.rp-help p {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 2;
+  width: min(280px, 70vw);
+  padding: 10px 13px;
+  margin: 3px 0 0;
+  background: var(--raised);
+  border: 1px solid var(--frame);
+  border-radius: var(--r-ctl);
+  box-shadow: var(--panel-shadow);
+}
+.rp-detail { min-width: 0; }
+#rpHistory, #rpSelectedRun { display: none; }
+@container replay (min-width: 740px) {
+  #rpWorkspace.has-history {
+    display: grid;
+    grid-template-columns: clamp(170px, 22%, 245px) minmax(0, 1fr);
+    gap: clamp(14px, 2.2%, 28px);
+    align-items: start;
+  }
+  .has-history #rpHistory {
+    display: block;
+    border-right: 1px solid var(--line);
+    padding-right: 12px;
+  }
+  .has-history .rp-run-select { display: none; }
+  .has-history #rpSelectedRun { display: block; margin-right: auto; align-self: center; }
+  .has-history .rp-toolbar { align-items: center; }
+}
+.rp-history-title, #rpHistoryPages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+#replay .rp-history-title h3 { margin: 0; }
+#rpHistoryCount { color: var(--sub); font-size: 12px; }
+#rpHistoryList {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  max-height: min(64vh, 42rem);
+  overflow-y: auto;
+  margin-top: 8px;
+  padding: 3px;
+}
+#rpHistoryList button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  text-align: start;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 7px 9px;
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+  border-radius: var(--r-ctl);
+}
+#rpHistoryList button:hover { background: var(--soft); }
+#rpHistoryList button[aria-current] {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--surface));
+}
+#rpHistoryList button[aria-current] strong { color: var(--active); }
+#rpHistoryList button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+#rpHistoryList time { grid-column: 1 / -1; font: 11px/1.6 var(--mono); color: var(--sub); }
+#rpHistoryPages { margin-top: 8px; }
+#rpHistoryPages button { font-size: 12px; padding: 2px 6px; min-height: 28px; }
+#rpDensity {
+  height: 50px;
+  border-block: 1px solid var(--line);
+  background-color: var(--surface);
+  background-image: linear-gradient(to right, var(--line) 1px, transparent 1px),
+                    linear-gradient(to top, var(--line) 1px, transparent 1px);
+  background-size: 25% 100%, 100% 50%;
+}
+@container replay (max-width: 530px) {
+  #rpMid { display: none; }
+}

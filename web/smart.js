@@ -102,6 +102,7 @@ function renderSmart(data) {
     summary.replaceChildren(...shown.map((s) => {
       const item = el("span", smartLabels[s] + " ");
       item.dataset.status = s;
+      item.classList.toggle("has-results", groups[s].length > 0);
       item.append(el("b", String(groups[s].length)));
       return item;
     }));

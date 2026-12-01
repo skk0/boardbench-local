@@ -60,12 +60,14 @@ const renderOverview = (() => {
   }
   function ring(id, pct, label) {
     idx(id).style.setProperty("--fill", (pct ?? 0) + "%");
+    idx(id).classList.toggle("ov-unreported", !Number.isFinite(pct));
     idx(id).firstElementChild.textContent = label;
   }
   function metrics(container, items) {
     idx(container).replaceChildren(...items.map(([name, value]) => {
       const card = el("div"); card.className = "ov-card";
       const number = el("div", value); number.className = "ov-number";
+      if (value === "—") number.classList.add("ov-unreported");
       card.append(el("small", name), number);
       return card;
     }));
@@ -131,14 +133,29 @@ const renderOverview = (() => {
   }
   function card(rail) {
     const box = el("section"); box.className = "ov-card";
+    box.style.setProperty("--series", "var(--" + rail.color + ")");
     const head = el("div"); head.className = "ov-rail-title";
-    const label = el("h3", rail.name); label.className = "ov-dot"; label.style.setProperty("--series", "var(--" + rail.color + ")");
+    const label = el("h3", rail.name); label.className = "ov-dot";
     const number = el("div"); number.className = "ov-number";
     const other = el("small"), spark = el("canvas"); spark.className = "ov-spark"; spark.setAttribute("aria-hidden","true");
     head.append(label); box.append(head, number, other, spark); idx("PowerCards").append(box);
     return { number, other, spark };
   }
   const cards = energyRails.map(card);
+  const strokes = { solid: [], dashed: [8, 5], dotted: [2, 4] };
+  function legend(id, series, values, unit, digits = 2) {
+    idx(id).replaceChildren(...series.map(s => {
+      const key = el("span", s.name);
+      key.className = "ov-trace";
+      key.style.setProperty("--series", "var(--" + s.color + ")");
+      key.style.setProperty("--stroke", s.stroke);
+      const value = values[s.key], known = Number.isFinite(value);
+      const reading = el("strong", known ? measure(value, unit, digits) : "暂无读数");
+      if (!known) reading.className = "ov-unreported";
+      key.append(reading);
+      return key;
+    }));
+  }
   function graph(canvas, series, from, to, axes, data = points, gapMs = 90000) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -154,9 +171,6 @@ const renderOverview = (() => {
         g.textAlign = "center"; g.fillText("暂无趋势数据",w/2,h/2);
       }
       return;
-    }
-    if (window.length > 1 && window.at(-1).time > window[0].time) {
-      from = window[0].time; to = window.at(-1).time;
     }
     let low = Math.min(...values), high = Math.max(...values);
     if (low === high) { const pad = Math.abs(low) * .02 || .1; low -= pad; high += pad; }
@@ -175,6 +189,7 @@ const renderOverview = (() => {
     }
     for (const s of series) {
       g.strokeStyle = g.fillStyle = style.getPropertyValue("--"+s.color);
+      g.setLineDash(strokes[s.stroke] || []);
       g.lineWidth = 2; g.beginPath();
       let prev = null;
       for (const p of window) {
@@ -196,11 +211,9 @@ const renderOverview = (() => {
     list("RuntimeInfo",[["芯片速度（主频）",measure(v.cpu,"MHz")],["板子开机多久了",seconds===null ? "—" : Math.floor(seconds/3600)+" 时 "+Math.floor(seconds%3600/60)+" 分 "+seconds%60+" 秒"],
       ["剩余内存（SRAM）",measure(v.sram,"KiB",1)],["剩余扩展内存（PSRAM）",measure(v.psram,"KiB",1)],["扩展内存总量（PSRAM）",measure(v.totalPsram,"KiB",1)]]);
     const metric = idx("RuntimeMetric").value;
-    const series = metric === "io" ? [{key:"rx",name:"接收",color:"battery"},{key:"tx",name:"发送",color:"load"}] :
-      [{key:metric,name:metric==="sram"?"剩余内存（SRAM）":"Wi-Fi 信号",color:"battery"}];
-    idx("RuntimeLegend").replaceChildren(...series.map(s => {
-      const n=el("span",s.name);n.className="ov-dot";n.style.setProperty("--series","var(--"+s.color+")");return n;
-    }));
+    const series = metric === "io" ? [{key:"rx",name:"接收",color:"battery",stroke:"solid"},{key:"tx",name:"发送",color:"load",stroke:"dashed"}] :
+      [{key:metric,name:metric==="sram"?"剩余内存（SRAM）":"Wi-Fi 信号",color:"battery",stroke:"solid"}];
+    legend("RuntimeLegend", series, v, {io:"B/s",sram:"KiB",rssi:"dBm"}[metric], 1);
     const now=Date.now();
     graph(idx("RuntimeTrend"),series,now-120000,now,true,data);
   }
@@ -216,16 +229,17 @@ const renderOverview = (() => {
     const series = energyRails.map(r => ({...r, key:r.key+"_"+unit}));
     for (const [i,r] of energyRails.entries()) {
       const c = cards[i], k = r.key;
-      c.number.replaceChildren(document.createTextNode(measure(v[k+"_v"],"")),el("small","V"));
+      const voltage = v[k+"_v"];
+      c.number.textContent = measure(voltage, "");
+      c.number.classList.toggle("ov-unreported", !Number.isFinite(voltage));
+      if (Number.isFinite(voltage)) c.number.append(el("small", "V"));
       c.other.textContent = "电流 " + measure(v[k+"_a"],"A") + "　功率 " + measure(v[k+"_w"],"W");
       graph(c.spark,[{key:k+"_v",color:r.color}],from,now,false,points,gapMs);
     }
-    ring("Soc",v.soc_pct,measure(v.soc_pct,"%"));
+    ring("Soc",v.soc_pct,Number.isFinite(v.soc_pct) ? measure(v.soc_pct,"%") : "未知");
     list("BatteryInfo",[["剩余电量",measure(v.soc_pct,"%")],["健康状态",measure(v.soh_pct,"%")],["电池温度",measure(v.battery_c,"°C")],
       ["控制器温度",measure(v.controller_c,"°C")],["设备告警",current?.alarm || "—"]]);
-    idx("Legend").replaceChildren(...series.map(r => {
-      const n = el("span",r.name+" "+measure(v[r.key],energyUnits[unit]));n.className="ov-dot";n.style.setProperty("--series","var(--"+r.color+")");return n;
-    }));
+    legend("Legend", series, v, energyUnits[unit]);
     graph(idx("Trend"),series,from,now,true,points,gapMs);
     const count = points.filter(p => p.time >= from && p.time <= now && series.some(s => Number.isFinite(p.values[s.key]))).length;
     const note = readError ? "读取电源记录失败，正在重试。" : !live?.connected ? "等板子连上。" :
@@ -271,7 +285,17 @@ const renderOverview = (() => {
   idx("PowerTab").onclick=()=>select("power");
   idx("RuntimeTab").onclick=()=>select("runtime"); idx("RuntimeMetric").onchange=draw;
   idx("Unit").onchange=draw;idx("Span").onchange=draw;
-  new ResizeObserver(()=>{if (!panel.hidden && mode==="power") power();}).observe(idx("Trend"));
+  function repaint() {
+    if (panel.hidden) return;
+    if (mode === "runtime") drawRuntime();
+    else power();
+  }
+  const resize = new ResizeObserver(repaint);
+  resize.observe(idx("RuntimeTrend"));
+  resize.observe(idx("Trend"));
+  new MutationObserver(repaint).observe(document.documentElement, {
+    attributes: true, attributeFilter: ["data-theme"],
+  });
   return next => {
     live=next; runtime.update(next);
     const k=live ? live.run+"/"+live.connection_id : "";

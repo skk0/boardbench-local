@@ -125,28 +125,23 @@ function buttons() {
   const validNumber = input.value !== "" && input.validity.valid &&
     Number.isInteger(input.valueAsNumber);
   const ready = validNumber && (net ? Boolean($("host").value.trim()) : port);
-  $("linkState").textContent = connected
-    ? mode === "UDP"
-      ? "已设置好板子的地址"
-      : "已连上板子"
-    : "还没连上板子";
-  $("portNote").textContent = connected
-    ? mode === "串口"
-      ? "正在接收板子的输出（只听不发）· 速度 " + state.baud
-      : "收到和发出的内容都会记在右边的记录里。"
-    : net
-      ? !$("host").value.trim() ? "请填板子的 IP 地址或名字。"
-        : !validNumber ? "端口号要填 1–65535 之间的整数。" : "填好了，可以点“连接”。"
-      : port && !validNumber ? "速度要填 300–4000000 之间的整数，不确定就填 115200。"
-      : $("portNote").dataset.usb || "正在找电脑上的 USB 端口…";
-  document
-    .querySelector(".instrument")
-    .classList.toggle("connected", connected);
-  const artKey = mode + connected;
-  if ($("boardArt").dataset.key !== artKey) {
-    drawInstrument(connected, mode === "串口" ? "USB" : mode);
-    $("boardArt").dataset.key = artKey;
-  }
+  const waiting = connected && mode === "UDP" && !state.connection_rx;
+  const status = !connected ? "未连接设备" : waiting ? "UDP 等待首包"
+    : mode === "UDP" ? "已收到 UDP 数据" : mode === "串口" ? "串口已连接" : "TCP 已连接";
+  if ($("linkState").textContent !== status) $("linkState").textContent = status;
+  const indicator = $("linkState").parentElement;
+  indicator.classList.toggle("connected", connected && !waiting);
+  indicator.classList.toggle("waiting", waiting);
+  $("connectionControls").dataset.connected = String(connected);
+  const autoMessage = !net && state.auto_usb ? state.usb_message : "";
+  const hint = net
+    ? !$("host").value.trim() ? "请填写设备 IP 或主机名。" : !validNumber ? "请输入 1–65535 之间的端口号。" : "地址已填好，可以连接。"
+    : port && !validNumber ? "波特率需为 300–4000000 之间的整数，常用 115200。"
+    : autoMessage || $("portNote").dataset.usb || "正在查找 USB 端口…";
+  const note = $("portNote");
+  note.hidden = connected;
+  if (!connected && note.textContent !== hint) note.textContent = hint;
+  note.classList.toggle("warn", /重启|断开|失败|停止|出错/.test(autoMessage));
   document.querySelectorAll(".usb").forEach((e) => (e.hidden = net));
   document.querySelectorAll(".net").forEach((e) => (e.hidden = !net));
   $("host").disabled =
@@ -275,7 +270,7 @@ function logLine(r, hex) {
   line.dataset.level = shown;
   const time = el("time", fmtTime(r.at));
   time.title = r.at;
-  const tag = el("span", r.level);
+  const tag = el("span", shown === r.level ? r.level : shown === "ERROR" ? "RX 错误" : "RX 告警");
   tag.className = "tag " + shown;
   const msg = el("span");
   msg.className = "msg";
@@ -376,15 +371,20 @@ function plots() {
   $("charts").replaceChildren();
   if (!channels.length)
     $("charts").append(el("p", '还没有能画的数字。板子连续输出像 {"x":1.2,"y":3.4} 这样的行，就会出现曲线。'));
-  const colour = getComputedStyle(document.documentElement).getPropertyValue("--accent");
+  const palette = ["--tool-teal", "--tool-amber", "--tool-green", "--tool-rose"];
+  const colors = getComputedStyle($("charts"));
   for (const [k, vs] of channels) {
     const box = el("div");
     box.className = "plot";
     const low = Math.min(...vs),
       high = Math.max(...vs);
-    box.append(
-      el("strong", k + "  " + vs.at(-1) + "    [" + low + " … " + high + "]"),
-    );
+    const colorKey = [...k].reduce((n, ch) => (n * 31 + ch.codePointAt(0)) >>> 0, 0);
+    const colour = colors.getPropertyValue(palette[colorKey % palette.length]);
+    box.style.setProperty("--series", colour);
+    const head = el("div");
+    head.className = "plot-head";
+    head.append(el("strong", k), el("b", String(vs.at(-1))));
+    box.append(head, el("small", "最低 " + low + "　最高 " + high + "　·　" + vs.length + " 个采样"));
     const c = el("canvas");
     c.width = 700;
     c.height = 100;
@@ -483,9 +483,6 @@ async function refresh() {
   tests();
   renderSuite();
   $("endurance").textContent = state.endurance ? "稳定性测试中 · " + state.endurance.variant : "长时间稳定性测试";
-  $("usbMessage").textContent = state.auto_usb && !state.connected ? state.usb_message : "";
-  $("usbMessage").hidden = !$("usbMessage").textContent;
-  $("usbMessage").classList.toggle("warn", /重启|断开|失败|停止/.test(state.usb_message || ""));
   renderComponents();
   renderFlash();
   renderOverview(state);
@@ -686,9 +683,22 @@ bind("history", async () => {
     body.append(box);
   }
 });
+// Reviewing a saved run works offline. Reveal the live connection controls on demand.
+function connectionToolbar(compact, expanded = false) {
+  const button = $("connectionSettings");
+  button.hidden = !compact;
+  button.setAttribute("aria-expanded", String(expanded));
+  button.textContent = expanded ? "收起连接设置" : "连接设置";
+  $("connectionControls").hidden = compact && !expanded;
+  button.closest(".bar").classList.toggle("compact", compact && !expanded);
+  document.body.classList.toggle("offline-tools", compact && !expanded);
+}
+$("connectionSettings").onclick = () =>
+  connectionToolbar(true, $("connectionSettings").getAttribute("aria-expanded") !== "true");
 const tabButtons = [...document.querySelectorAll(".rail [data-tab]")];
 for (const b of tabButtons)
   b.onclick = () => {
+    connectionToolbar(["analysis", "replay"].includes(b.dataset.tab));
     document.body.classList.toggle("ai-view", ["analysis", "replay", "overview", "screen"].includes(b.dataset.tab));
     if (b.dataset.tab !== "monitor" && selectedPart) {
       clearPart();

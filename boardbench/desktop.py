@@ -90,7 +90,8 @@ def run_window(port, make_service, smoke=False, receipt=None):
                         raise RuntimeError("桌面窗口未载入")
                     for _ in range(100):
                         if window.evaluate_js(
-                            "document.querySelector('#monitorEmpty')?.hidden === false && "
+                            "document.querySelector('#portNote')?.offsetHeight > 0 && "
+                            "document.querySelector('#monitorIdentity')?.hidden === true && "
                             "document.querySelectorAll('#componentRows tr').length === 0 && "
                             "document.querySelector('#monitorInfo').textContent.includes('0 个部件有报告')"
                         ):
@@ -161,6 +162,32 @@ def run_window(port, make_service, smoke=False, receipt=None):
                                 time.sleep(.1)
                             else:
                                 raise RuntimeError("桌面窗口未加载历史会话")
+                            if not window.evaluate_js(
+                                "document.querySelector('#rpInstantEvent .rp-line')?.offsetHeight > 0 && "
+                                "document.querySelector('#rpPlay').offsetHeight === 0 && "
+                                "document.querySelector('#connectionControls').hidden"
+                            ):
+                                raise RuntimeError("单条记录应直接显示事件并收起播放和连接控件")
+                            # Add a second timestamp through the normal note action to exercise playback and search.
+                            window.evaluate_js("""
+                                document.querySelector('[data-tab=terminal]').click();
+                                document.getElementById('noteText').value = 'desktop smoke';
+                                document.getElementById('note').click();
+                            """)
+                            for _ in range(60):
+                                if window.evaluate_js("document.getElementById('noteText').value === ''"):
+                                    break
+                                time.sleep(.1)
+                            else:
+                                raise RuntimeError("测试备注未写入")
+                            window.evaluate_js("document.querySelector('[data-tab=replay]').click()")
+                            window.evaluate_js("document.getElementById('rpReload').click()")
+                            for _ in range(60):
+                                if window.evaluate_js("document.getElementById('rpSearch').offsetHeight > 0"):
+                                    break
+                                time.sleep(.1)
+                            else:
+                                raise RuntimeError("多条记录的检索控件不可见")
                             window.evaluate_js("""
                                 const query = document.getElementById('rpQuery');
                                 query.value = 'L1';

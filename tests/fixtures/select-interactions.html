@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<label>端口<select id="port"><option>COM1</option><option>COM2</option><option disabled>COM3</option></select></label>
+<label>速度<input id="baud" data-suggest="rates"><datalist id="rates"><option value="115200"></datalist></label>
+<select id="empty" aria-label="空列表"></select>
+<output id="result">RUNNING</output>
+<script src="../../web/select.js"></script>
+<script>
+  const result = document.querySelector("#result");
+  const port = document.querySelector("#port");
+  const portButton = document.querySelector("#port-sel");
+  const empty = document.querySelector("#empty-sel");
+  const popup = () => document.querySelector('[role="listbox"]');
+  const tick = () => new Promise(resolve => queueMicrotask(resolve));
+  function check(value, message) { if (!value) throw Error(message); }
+  function click(node) {
+    node.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}));
+    node.click();
+  }
+  function key(node, name) {
+    node.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true}));
+  }
+  let eventError;
+  window.addEventListener("error", e => { eventError = e.message; });
+
+  (async () => {
+    for (const control of [portButton.firstChild, document.querySelector(".sel-toggle")]) {
+      click(control);
+      check(popup(), "first click should open");
+      click(control);
+      check(!popup(), "second click should close");
+    }
+    key(empty, "ArrowDown");
+    key(empty, "ArrowDown");
+    check(!popup() && !eventError, "empty list should stay closed on repeated ArrowDown");
+
+    key(portButton, "ArrowDown");
+    port.disabled = false; // Background updates repeat this assignment.
+    await tick();
+    check(popup(), "idle port polling must keep the menu open");
+    key(portButton, "ArrowDown");
+    key(portButton, "ArrowDown"); // The final entry is disabled.
+    key(portButton, "Enter");
+    check(port.value === "COM2" && !popup(), "navigation must stop on the last available port");
+    check(!portButton.hasAttribute("aria-controls"), "closed list must not leave a dangling ARIA reference");
+
+    click(portButton);
+    const staleItem = popup().firstChild;
+    port.options[0].disabled = true;
+    await tick();
+    check(!popup(), "disabled port should invalidate the open list");
+    staleItem.click();
+    check(port.value === "COM2" && !eventError, "expired item must not change ports");
+    result.textContent = "PASS";
+  })().catch(error => { result.textContent = error.message; });
+</script>
